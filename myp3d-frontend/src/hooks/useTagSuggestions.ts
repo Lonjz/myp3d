@@ -85,6 +85,6 @@ export function useTagSuggestions({ title, artist, album, onTitleChange, onArtis
   return {
     title: songMatches,
     artist: libraryMatches(names?.artists, artist, MicVocal, onArtistChange),
-    album: libraryMatches(names?.albums, album, DiscAlbum, onAlbumChange),
+    album: libraryMatches(names?.albums.map((entry) => entry.name), album, DiscAlbum, onAlbumChange),
   };
 }

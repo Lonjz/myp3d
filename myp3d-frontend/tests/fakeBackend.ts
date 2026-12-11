@@ -68,7 +68,7 @@ const unhandled: string[] = [];
 const error = (status: number, detail: string) => HttpResponse.json({ detail }, { status });
 const findTrack = (filename: string) => store.tracks.find((track) => track.filename === filename);
 const blank = (value: string | null | undefined) => !(value ?? '').trim();
-const names = (field: 'artist' | 'album') => [...new Set(store.tracks.map((track) => track[field]).filter((value): value is string => !blank(value)))].sort();
+const artistNames = () => [...new Set(store.tracks.map((track) => track.artist).filter((value): value is string => !blank(value)))].sort();
 
 function bulk(filenames: string[], apply: (track: MP3Info) => void) {
   const updated: string[] = [];
@@ -211,7 +211,12 @@ const handlers = [
 
   route('get', '/mp3s/paged', ({ url }) => paged(filtered(url), url)),
   route('get', '/mp3s/all', ({ url }) => filtered(url)),
-  route('get', '/mp3s/names', () => ({ artists: names('artist'), albums: names('album') })),
+  route('get', '/mp3s/names', () => ({
+    artists: artistNames(),
+    albums: albums()
+      .filter(({ album_key }) => album_key !== albumKeyOf(null))
+      .map(({ album_name, album_key, has_cover }) => ({ name: album_name, album_key, has_cover })),
+  })),
   route('post', '/mp3s/bulk/metadata', ({ body }) => {
     const { filenames, artist, album } = body as { filenames: string[]; artist?: string; album?: string };
     return bulk(filenames, (track) => {

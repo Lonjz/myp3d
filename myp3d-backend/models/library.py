@@ -43,9 +43,15 @@ class MP3Info(BaseModel):
     date_added: Optional[datetime] = None
 
 
+class LibraryAlbum(BaseModel):
+    name: str
+    album_key: str
+    has_cover: bool
+
+
 class LibraryNames(BaseModel):
     artists: list[str]
-    albums: list[str]
+    albums: list[LibraryAlbum]
 
 
 class TagSuggestion(BaseModel):

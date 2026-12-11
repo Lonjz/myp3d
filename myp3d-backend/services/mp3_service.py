@@ -10,7 +10,7 @@ from typing import Callable, Iterable, Iterator, Literal, Optional, TypeVar
 
 import eyed3
 
-from models.library import AlbumInfo, LibraryNames, MP3Info
+from models.library import AlbumInfo, LibraryAlbum, LibraryNames, MP3Info
 from services import date_service
 from services.config import OUTPUT_DIR
 from services.cover_service import set_cover_images
@@ -210,10 +210,10 @@ def _distinct(values: Iterable[Optional[str]]) -> list[str]:
 
 
 def tag_names() -> LibraryNames:
-    infos = list_mp3_infos()
+    groups = sorted((group for group in build_album_groups().values() if group.normalized_album), key=lambda group: group.album_name.casefold())
     return LibraryNames(
-        artists=_distinct(info.artist for info in infos),
-        albums=_distinct(info.album for info in infos),
+        artists=_distinct(info.artist for info in list_mp3_infos()),
+        albums=[LibraryAlbum(name=group.album_name, album_key=group.album_key, has_cover=group.has_cover) for group in groups],
     )
 
 

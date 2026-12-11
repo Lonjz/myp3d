@@ -86,9 +86,15 @@ export interface YouTubeArtist {
   releases: YouTubeRelease[];
 }
 
+export interface LibraryAlbum {
+  name: string;
+  album_key: string;
+  has_cover: boolean;
+}
+
 export interface LibraryNames {
   artists: string[];
-  albums: string[];
+  albums: LibraryAlbum[];
 }
 
 export interface TagSuggestion {

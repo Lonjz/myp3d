@@ -167,10 +167,15 @@ def test_edits_only_reread_changed_files(client, seeded_library, reads):
 
 
 def test_names_are_distinct_and_sorted(client, seeded_library):
+    seeded_library.add("demo.mp3", "Demo", "Band", "Unreleased")
     names = client.get("/mp3s/names").json()
     expected = {field: sorted({getattr(track, field) for track in DEFAULT_LIBRARY if getattr(track, field)}, key=str.casefold) for field in ("artist", "album")}
-    assert names == {"artists": expected["artist"], "albums": expected["album"]}
+    assert names["artists"] == sorted(expected["artist"] + ["Band"], key=str.casefold)
     assert names["artists"].count("Fleetwood Mac") == 1
+    assert names["albums"] == [
+        {"name": album, "album_key": make_album_key(album), "has_cover": album != "Unreleased"}
+        for album in sorted(expected["album"] + ["Unreleased"], key=str.casefold)
+    ]
 
 
 def test_a_restart_reuses_the_stored_tags(library, reads):
