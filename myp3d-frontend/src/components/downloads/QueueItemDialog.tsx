@@ -42,6 +42,7 @@ export function QueueItemDialog({ item, closing, onClose, onSaved }: QueueItemDi
     setAlbum,
     coverImageBase64,
     coverPreview,
+    applyAlbumCover,
     handleCoverFileSelect,
     handleRemoveCover,
     cropModalProps,
@@ -127,6 +128,7 @@ export function QueueItemDialog({ item, closing, onClose, onSaved }: QueueItemDi
                 onArtistChange={setArtist}
                 album={album}
                 onAlbumChange={setAlbum}
+                onAlbumCoverChange={(albumKey) => void applyAlbumCover(albumKey)}
                 coverPreview={coverPreview}
                 onCoverSelect={handleCoverFileSelect}
                 onCoverClear={handleRemoveCover}

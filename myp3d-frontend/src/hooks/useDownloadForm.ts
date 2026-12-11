@@ -90,6 +90,7 @@ export function useDownloadForm({ onSubmitted, initialValues }: UseDownloadFormO
     handleCoverFileSelect,
     handleRemoveCover,
     resetCoverState,
+    applyCoverFromUrl,
   } = useCoverImageCrop({ onError: showError, onClearError: clearToast, initialCover: initialValues?.cover });
 
   const resetFields = () => {
@@ -110,6 +111,10 @@ export function useDownloadForm({ onSubmitted, initialValues }: UseDownloadFormO
   const applyCoverUrl = (next: string | null) => {
     if (next) handleRemoveCover();
     setCoverUrl(next ?? '');
+  };
+
+  const applyAlbumCover = async (albumKey: string) => {
+    if (await applyCoverFromUrl(mp3Api.getAlbumCoverUrl(albumKey))) setCoverUrl('');
   };
 
   const confirmOverwrite = (filename: string) =>
@@ -227,6 +232,7 @@ export function useDownloadForm({ onSubmitted, initialValues }: UseDownloadFormO
     coverImageBase64,
     coverPreview: coverPreview ?? (coverUrl || null),
     applyCoverUrl,
+    applyAlbumCover,
     handleCoverFileSelect,
     handleRemoveCover: removeCover,
     cropModalProps,

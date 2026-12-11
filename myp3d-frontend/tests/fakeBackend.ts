@@ -283,7 +283,10 @@ const handlers = [
     const search = (url.searchParams.get('search') ?? '').toLowerCase();
     return paged(albums().filter((album) => !search || album.album_name.toLowerCase().includes(search) || album.artists.join(' ').toLowerCase().includes(search)), url);
   }),
-  route('get', '/albums/:key/cover', () => error(404, 'No cover image found')),
+  route('get', '/albums/:key/cover', ({ params }) =>
+    albums().find((album) => album.album_key === params.key)?.has_cover
+      ? new HttpResponse(new Uint8Array([137, 80, 78, 71]), { headers: { 'Content-Type': 'image/png' } })
+      : error(404, 'No cover image found')),
   route('get', '/albums/:key', ({ params }) => {
     const album = albums().find((entry) => entry.album_key === params.key);
     if (!album) return error(404, 'Album not found');

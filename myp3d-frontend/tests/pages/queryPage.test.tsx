@@ -86,6 +86,35 @@ describe('QueryPage', () => {
     expect(backend.requestsTo('POST', '/download')[0].body).toMatchObject({ custom_filename: 'money trees', cover_url: COVER });
   });
 
+  it('takes the cover of a library album picked for the album', async () => {
+    backend.seed({
+      tracks: [makeTrack({ album: 'Rumours' }), makeTrack({ album: 'Rough Demos', has_cover: false })],
+      youtube: [makeYouTubeResult({ title: 'Dreams', cover_url: COVER })],
+    });
+    const { user } = renderApp('/query');
+    const coverImage = () => screen.getByRole('button', { name: 'Change cover' }).querySelector('img');
+
+    await user.type(textbox(SEARCH), 'dreams{Enter}');
+    await user.click(await screen.findByRole('button', { name: /Dreams/ }));
+    await user.clear(field('Album'));
+    await user.type(field('Album'), 'ro');
+    await user.click(await screen.findByRole('option', { name: /Rough Demos/ }));
+
+    expect(field('Album').value).toBe('Rough Demos');
+    expect(coverImage()).toHaveAttribute('src', COVER);
+
+    await user.clear(field('Album'));
+    await user.type(field('Album'), 'ru');
+    await user.click(await screen.findByRole('option', { name: /Rumours/ }));
+
+    await waitFor(() => expect(coverImage()).toHaveAttribute('src', expect.stringMatching(/^data:image\/png;base64,/)));
+    await user.click(screen.getByRole('button', { name: 'Download' }));
+    await waitFor(() => expect(backend.requestsTo('POST', '/download')).toHaveLength(1));
+    const [post] = backend.requestsTo('POST', '/download');
+    expect(post.body).toMatchObject({ album: 'Rumours', cover_image_base64: expect.stringMatching(/^data:image\/png;base64,/) });
+    expect(post.body).not.toHaveProperty('cover_url');
+  });
+
   it('shows an artist, opens one of their albums and goes back', async () => {
     backend.seed({
       ytArtists: {

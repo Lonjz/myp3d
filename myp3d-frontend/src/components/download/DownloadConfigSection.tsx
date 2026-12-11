@@ -37,6 +37,7 @@ interface DownloadConfigSectionProps {
   onArtistChange: (value: string) => void;
   album: string;
   onAlbumChange: (value: string) => void;
+  onAlbumCoverChange?: (albumKey: string) => void;
   coverPreview: string | null;
   onCoverSelect: (file: File) => void;
   onCoverClear: () => void;
@@ -56,12 +57,13 @@ export function DownloadConfigSection({
   onArtistChange,
   album,
   onAlbumChange,
+  onAlbumCoverChange,
   coverPreview,
   onCoverSelect,
   onCoverClear,
   action,
 }: DownloadConfigSectionProps) {
-  const suggestions = useTagSuggestions({ title, artist, album, onTitleChange, onArtistChange, onAlbumChange });
+  const suggestions = useTagSuggestions({ title, artist, album, onTitleChange, onArtistChange, onAlbumChange, onAlbumCoverChange });
 
   return (
     <div className="download-config-grid">

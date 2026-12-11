@@ -44,6 +44,7 @@ export function QueryPage() {
     submitting,
     coverPreview,
     applyCoverUrl,
+    applyAlbumCover,
     handleCoverFileSelect,
     handleRemoveCover,
     cropModalProps,
@@ -210,6 +211,7 @@ export function QueryPage() {
               onArtistChange={setArtist}
               album={album}
               onAlbumChange={setAlbum}
+              onAlbumCoverChange={(albumKey) => void applyAlbumCover(albumKey)}
               coverPreview={coverPreview}
               onCoverSelect={handleCoverFileSelect}
               onCoverClear={handleRemoveCover}

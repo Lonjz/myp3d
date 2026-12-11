@@ -39,7 +39,7 @@ const getCroppedCoverDataUrl = async (imageSrc: string, cropArea: Area): Promise
   return canvas.toDataURL('image/jpeg', 0.92);
 };
 
-const fileToDataUrl = (file: File) =>
+const fileToDataUrl = (file: Blob) =>
   new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
@@ -98,6 +98,22 @@ export function useCoverImageCrop({
       onClearError?.();
     } catch (err) {
       onError(errorMessage(err, 'Invalid cover image'));
+    }
+  };
+
+  const applyCoverFromUrl = async (url: string) => {
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('Failed to load the cover');
+      const blob = await response.blob();
+      setCoverImageBase64(await fileToDataUrl(blob));
+      setCoverFile(new File([blob], outputFilename, { type: blob.type }));
+      setCropSource(null);
+      onClearError?.();
+      return true;
+    } catch (err) {
+      onError(errorMessage(err, 'Failed to load the cover'));
+      return false;
     }
   };
 
@@ -171,6 +187,7 @@ export function useCoverImageCrop({
     isCropModalOpen,
     handleCoverFileSelect,
     handleCoverChange,
+    applyCoverFromUrl,
     handleRemoveCover,
     resetCoverState,
   };
