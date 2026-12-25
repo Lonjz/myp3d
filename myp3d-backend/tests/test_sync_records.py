@@ -1,10 +1,11 @@
 from datetime import datetime, timedelta, timezone
 
 from models.sync import SyncPlaylistRecord, SyncQueueRecord
-from services import database_sync, favorite_playlist, music_playlist_service, playlist_service, queue_service
+from services import database_sync, favorite_playlist, playlist_service, queue_service
 from services.db import connect
-from services.music_playlist_service import ApplePlaylist, Snapshot, plan_sync
-from services.music_service import FIELD_SEP
+from services.apple_music import sync as apple_music
+from services.music_sync.player import FIELD_SEP
+from services.music_sync.playlists import ApplePlaylist, Snapshot, plan_sync
 from services.playlist_service import PlaylistState
 
 NOW = datetime(2026, 10, 1, tzinfo=timezone.utc)
@@ -151,9 +152,9 @@ def test_removals_are_sent_from_the_bottom_up_before_the_additions(monkeypatch):
         sent.extend(args[4:])
         return f"APL{FIELD_SEP}noart"
 
-    monkeypatch.setattr(music_playlist_service, "run_script", write)
+    monkeypatch.setattr(apple_music.player, "run", write)
     plan = paired(["a.mp3", "c.mp3", "b.mp3"], ["P3", "P2", "P1"], ["c.mp3", "b.mp3", "a.mp3"], ["c.mp3", "b.mp3", "a.mp3"])
-    music_playlist_service._write_apple(plan, "APL", {"b.mp3": "P2", "c.mp3": "P3"})
+    apple_music.playlists._write_apple(plan, "APL", {"b.mp3": "P2", "c.mp3": "P3"})
     assert sent == ["-2:P2", "-1:P3", "+P3", "+P2"]
 
 

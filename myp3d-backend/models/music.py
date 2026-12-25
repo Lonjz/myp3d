@@ -12,6 +12,7 @@ MusicPlaylistAction = Literal["import", "export", "pull", "push", "link", "delet
 class MusicStatus(BaseModel):
     available: bool
     detected_folder: Optional[str] = None
+    problem: Optional[str] = None
 
 
 class MusicFolderRequest(BaseModel):

@@ -2,7 +2,8 @@ import time
 
 from models.music import MusicPlaylistSyncInfo, MusicSyncInfo
 from models.sync import SyncPeer
-from services import db, music_playlist_service, music_service, sync_service
+from services import db, sync_service
+from services.apple_music import sync as apple_music
 from tests.conftest import LIBRARY_DIR
 
 
@@ -32,8 +33,8 @@ def test_a_crashing_apple_music_sync_fails_instead_of_hanging(library, tmp_path)
     def broken(job, root):
         raise RuntimeError("osascript vanished")
 
-    for module, job in ((music_service, MusicSyncInfo(status="syncing")), (music_playlist_service, MusicPlaylistSyncInfo(status="syncing"))):
-        module._slot.run(job, tmp_path, broken)
+    for sync, job in ((apple_music.songs, MusicSyncInfo(status="syncing")), (apple_music.playlists, MusicPlaylistSyncInfo(status="syncing"))):
+        sync.slot.run(job, tmp_path, broken)
         assert (job.status, job.error) == ("failed", "The sync stopped unexpectedly")
 
 

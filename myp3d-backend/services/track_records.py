@@ -1,4 +1,5 @@
-from services import date_service, favorite_service, music_playlist_service, playlist_service, queue_service
+from services import date_service, favorite_service, playlist_service, queue_service
+from services.apple_music import sync as apple_music
 
 
 def rename(old: str, new: str) -> None:
@@ -7,7 +8,7 @@ def rename(old: str, new: str) -> None:
     playlist_service.rename_track(old, new)
     favorite_service.rename_track(old, new)
     date_service.rename_track(old, new)
-    music_playlist_service.rename_track(old, new)
+    apple_music.playlists.rename_track(old, new)
     queue_service.rename_track(old, new)
 
 

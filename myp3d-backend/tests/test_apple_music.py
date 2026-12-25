@@ -3,9 +3,9 @@ from pathlib import Path
 import pytest
 
 from models.music import MusicSyncInfo
-from services import music_service
+from services.apple_music.sync import player, songs
 from services.errors import AppError
-from services.music_service import FIELD_SEP, GROUP_SEP, RECORD_SEP
+from services.music_sync.player import FIELD_SEP, GROUP_SEP, RECORD_SEP
 
 
 class FakeMusic:
@@ -16,7 +16,7 @@ class FakeMusic:
         self.trash_prompts: list[str] = []
         self.replace_fails = False
 
-    def run_script(self, name: str, *args: str, timeout: float = 0) -> str:
+    def run(self, name: str, *args: str, timeout: float = 0) -> str:
         if name == "export_library":
             tracks = RECORD_SEP.join(FIELD_SEP.join([pid, title, artist, "", ""]) for pid, (title, artist, _) in self.tracks.items())
             locations = RECORD_SEP.join(f"{pid}{FIELD_SEP}{path}" for pid, (_, _, path) in self.tracks.items())
@@ -46,18 +46,18 @@ class FakeMusic:
 @pytest.fixture
 def music(monkeypatch) -> FakeMusic:
     fake = FakeMusic()
-    monkeypatch.setattr(music_service, "run_script", fake.run_script)
+    monkeypatch.setattr(player, "run", fake.run)
     return fake
 
 
 def sync(root) -> MusicSyncInfo:
     job = MusicSyncInfo(status="syncing")
-    music_service._run_sync(job, root)
+    songs._run_sync(job, root)
     return job
 
 
 def changes(root) -> list[str]:
-    [pair] = music_service.diff(str(root)).both
+    [pair] = songs.diff(str(root)).both
     return pair.changes
 
 
