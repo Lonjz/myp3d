@@ -19,6 +19,7 @@ A YouTube-to-MP3 downloader and music library that runs on your own machine. Fas
 - Spotlight search across pages, songs, albums, playlists, YouTube and Spotify
 - Sync two libraries over your local network
 - Sync songs, playlists and favourites with Apple Music (macOS)
+- Sync songs and playlists with iTunes, and from there to an iPhone (Windows)
 - Export every song, or every album cover, as a zip
 - Glass and AMOLED themes, colour palettes, custom accents and your own background picture
 
@@ -125,6 +126,16 @@ The Apple Music page syncs songs, playlists and favourites with the Music app.
 
 - The first sync asks to control Music. If you said no, allow it in System Settings → Privacy & Security → Automation.
 - Point the page at your Apple Music media folder. It's usually found for you.
+
+## iTunes (Windows)
+
+On Windows the same page syncs songs and playlists with iTunes, which then syncs them to an iPhone. This is new and still being tested.
+
+- Install [iTunes](https://support.apple.com/118290), open it once and close any pop-ups. iTunes can't sync an iPhone while the Apple Music or Apple Devices apps are installed.
+- Sync the songs first, then the playlists. Then plug in the iPhone, open it in iTunes, tick Sync Music and click Apply.
+- An iPhone can only sync music with one computer. If its music came from another computer, iTunes offers to erase and replace it, so cancel if you want to keep it.
+- iTunes has to be sorted by playlist order with shuffle off, or the playlist order can't be read.
+- Favourites sync through the `faves` playlist, not as stars. Playlist covers and descriptions stay in myp3d.
 
 ## LAN sync
 
