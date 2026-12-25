@@ -554,13 +554,26 @@ def _add_one(root: Path, source: Path, track: MP3Info, existing: Optional[Path])
         return persistent_id, target, None if art_path is None else parse_art_state(art_state)
 
 
+@contextmanager
+def _set_aside(file: Path) -> Iterator[None]:
+    with tempfile.TemporaryDirectory(prefix="myp3d-replaced-") as holding:
+        held = shutil.move(file, holding)
+        try:
+            yield
+        except BaseException:
+            shutil.move(held, file)
+            raise
+
+
 def _readd_one(root: Path, source: Path, pair: _Pair) -> tuple[str, Optional[str]]:
     old_file = _music_file(pair.music)
     persistent_id, target, art_problem = _add_one(root, source, pair.track, None)
-    run_script("replace_track", pair.music.info.persistent_id, persistent_id)
+    if old_file is None or not _is_within(old_file, root):
+        run_script("replace_track", pair.music.info.persistent_id, persistent_id)
+        return persistent_id, art_problem
+    with _set_aside(old_file):
+        run_script("replace_track", pair.music.info.persistent_id, persistent_id)
     try:
-        if old_file is None or not _is_within(old_file, root):
-            return persistent_id, art_problem
         target.replace(old_file)
     except OSError:
         return persistent_id, art_problem
