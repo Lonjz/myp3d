@@ -1,15 +1,19 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mp3Api } from '../../src/api/mp3Api';
 import { backend } from '../fakeBackend';
 import { albumKeyOf, makeTrack } from '../factories';
 import { renderApp } from '../render';
 
 const field = (name: string) => screen.getByRole('textbox', { name }) as HTMLInputElement;
+const albumField = () => screen.getByRole('combobox', { name: 'Album' }) as HTMLInputElement;
+const coverImage = () => screen.getByRole('button', { name: 'Change cover' }).querySelector('img');
 const saveButton = () => screen.getByRole('button', { name: /save/i });
 
 describe('EditPage', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('trims the song to the chosen range and reloads it in the player', async () => {
@@ -73,12 +77,73 @@ describe('EditPage', () => {
     const { user } = renderApp('/details/the chain.mp3');
 
     await screen.findByDisplayValue('Rumours');
-    await user.clear(field('Album'));
+    await user.clear(albumField());
     await user.click(saveButton());
 
     await waitFor(() => expect(backend.requestsTo('PUT', '/mp3s/the chain.mp3/metadata')).toHaveLength(1));
     const [put] = backend.requestsTo('PUT', '/mp3s/the chain.mp3/metadata');
     expect(put.body).toMatchObject({ title: 'The Chain', album: '' });
+  });
+
+  it('suggests library albums and takes the cover of the picked one', async () => {
+    backend.seed({
+      tracks: [
+        makeTrack({ title: 'Dreams', filename: 'dreams.mp3', album: null, has_cover: false }),
+        makeTrack({ album: 'Rumours' }),
+        makeTrack({ album: 'Rough Demos', has_cover: false }),
+      ],
+    });
+    const updateCover = vi.spyOn(mp3Api, 'updateCover').mockResolvedValue({ success: true });
+    const { user } = renderApp('/details/dreams.mp3');
+
+    await screen.findByDisplayValue('Dreams');
+    await user.type(albumField(), 'ro');
+    await user.click(await screen.findByRole('option', { name: /Rough Demos/ }));
+    expect(albumField().value).toBe('Rough Demos');
+    expect(coverImage()).toBeNull();
+
+    await user.clear(albumField());
+    await user.type(albumField(), 'ru');
+    await user.click(await screen.findByRole('option', { name: /Rumours/ }));
+    await waitFor(() => expect(coverImage()).toHaveAttribute('src', expect.stringMatching(/^data:image\/png;base64,/)));
+    expect(updateCover).not.toHaveBeenCalled();
+    await user.click(saveButton());
+
+    await waitFor(() => expect(updateCover).toHaveBeenCalledExactlyOnceWith('dreams.mp3', expect.objectContaining({ type: 'image/png' })));
+    expect(backend.requestsTo('PUT', '/mp3s/dreams.mp3/metadata')[0].body).toMatchObject({ album: 'Rumours' });
+    expect(backend.requestsTo('GET', '/youtube/songs')).toEqual([]);
+  });
+
+  it('drops a slow album cover after switching to another song', async () => {
+    backend.seed({
+      tracks: [
+        makeTrack({ title: 'First', filename: 'first.mp3', album: null, has_cover: false }),
+        makeTrack({ title: 'Second', filename: 'second.mp3', album: null, has_cover: false }),
+        makeTrack({ album: 'Rumours' }),
+      ],
+    });
+    const { user, router } = renderApp('/details/first.mp3');
+    await screen.findByDisplayValue('First');
+
+    const coverPath = `/albums/${albumKeyOf('Rumours')}/cover`;
+    const release = backend.hold('GET', coverPath);
+    const fetched = vi.spyOn(window, 'fetch');
+    await user.type(albumField(), 'ru');
+    await user.click(await screen.findByRole('option', { name: /Rumours/ }));
+    const coverCall = fetched.mock.calls.findIndex(([url]) => String(url).includes(coverPath));
+    expect(coverCall).toBeGreaterThanOrEqual(0);
+
+    await act(() => router.navigate('/details/second.mp3'));
+    await user.click(await screen.findByRole('button', { name: 'Discard' }));
+    await screen.findByDisplayValue('Second');
+    release();
+    await act(async () => {
+      await fetched.mock.results[coverCall].value;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    expect(coverImage()).toBeNull();
+    expect(saveButton()).toBeDisabled();
   });
 
   it('shows the new title in the sidebar after saving', async () => {

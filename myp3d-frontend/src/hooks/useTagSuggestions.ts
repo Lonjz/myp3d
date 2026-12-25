@@ -12,14 +12,17 @@ const LIBRARY_LIMIT = 6;
 const SONG_QUERY_MIN = 3;
 const SONG_QUERY_DELAY_MS = 500;
 
-interface TagFields {
-  title: string;
-  artist: string;
+interface AlbumFields {
   album: string;
-  onTitleChange: (value: string) => void;
-  onArtistChange: (value: string) => void;
   onAlbumChange: (value: string) => void;
   onAlbumCoverChange?: (albumKey: string) => void;
+}
+
+interface TagFields extends AlbumFields {
+  title: string;
+  artist: string;
+  onTitleChange: (value: string) => void;
+  onArtistChange: (value: string) => void;
 }
 
 const libraryMatches = (values: string[] | undefined, typed: string, icon: LucideIcon, apply: (value: string) => void): Suggestion[] => {
@@ -38,10 +41,15 @@ const libraryMatches = (values: string[] | undefined, typed: string, icon: Lucid
     .map((value) => ({ key: `library:${value}`, text: value, icon, source: 'Library', pick: () => apply(value) }));
 };
 
-export function useTagSuggestions({ title, artist, album, onTitleChange, onArtistChange, onAlbumChange, onAlbumCoverChange }: TagFields) {
+const albumMatches = (names: LibraryNames | null, { album, onAlbumChange, onAlbumCoverChange }: AlbumFields) =>
+  libraryMatches(names?.albums.map((entry) => entry.name), album, DiscAlbum, (value) => {
+    onAlbumChange(value);
+    const picked = names?.albums.find((entry) => entry.name === value);
+    if (picked?.has_cover) onAlbumCoverChange?.(picked.album_key);
+  });
+
+function useLibraryNames() {
   const [names, setNames] = useState<LibraryNames | null>(null);
-  const [songs, setSongs] = useState<{ query: string; results: TagSuggestion[] } | null>(null);
-  const query = useDebouncedValue(title.trim().length >= SONG_QUERY_MIN ? `${title} ${artist}`.trim() : '', SONG_QUERY_DELAY_MS);
 
   useEffect(() => {
     let cancelled = false;
@@ -57,6 +65,18 @@ export function useTagSuggestions({ title, artist, album, onTitleChange, onArtis
       unsubscribe();
     };
   }, []);
+
+  return names;
+}
+
+export function useAlbumSuggestions(fields: AlbumFields) {
+  return albumMatches(useLibraryNames(), fields);
+}
+
+export function useTagSuggestions({ title, artist, album, onTitleChange, onArtistChange, onAlbumChange, onAlbumCoverChange }: TagFields) {
+  const names = useLibraryNames();
+  const [songs, setSongs] = useState<{ query: string; results: TagSuggestion[] } | null>(null);
+  const query = useDebouncedValue(title.trim().length >= SONG_QUERY_MIN ? `${title} ${artist}`.trim() : '', SONG_QUERY_DELAY_MS);
 
   useEffect(() => {
     if (!query) return undefined;
@@ -83,15 +103,9 @@ export function useTagSuggestions({ title, artist, album, onTitleChange, onArtis
     },
   }));
 
-  const pickAlbum = (value: string) => {
-    onAlbumChange(value);
-    const picked = names?.albums.find((entry) => entry.name === value);
-    if (picked?.has_cover) onAlbumCoverChange?.(picked.album_key);
-  };
-
   return {
     title: songMatches,
     artist: libraryMatches(names?.artists, artist, MicVocal, onArtistChange),
-    album: libraryMatches(names?.albums.map((entry) => entry.name), album, DiscAlbum, pickAlbum),
+    album: albumMatches(names, { album, onAlbumChange, onAlbumCoverChange }),
   };
 }

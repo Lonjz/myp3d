@@ -14,8 +14,10 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { IconButton } from '../components/ui/IconButton';
 import { IconField } from '../components/ui/IconField';
 import { Spinner } from '../components/ui/Spinner';
+import { SuggestField } from '../components/ui/SuggestField';
 import { EmptyState, LoadFailed } from '../components/ui/EmptyState';
 import { useDetail } from '../hooks/useDetail';
+import { useAlbumSuggestions } from '../hooks/useTagSuggestions';
 import { useTrimPreview } from '../hooks/useTrimPreview';
 import { useUnsavedChangesGuard } from '../hooks/useUnsavedChangesGuard';
 import { emitAppEvent, subscribeAppEvent } from '../utils/appEvents';
@@ -49,11 +51,18 @@ export function EditPage({ filename, onBack }: EditPageProps) {
     coverFile,
     coverPreview,
     handleCoverChange,
+    applyCoverFromUrl,
     resetCoverState,
   } = useCoverImageCrop({
     onError: showError,
     onClearError: clearToast,
     outputFilename: 'cover.jpg',
+  });
+
+  const albumSuggestions = useAlbumSuggestions({
+    album,
+    onAlbumChange: setAlbum,
+    onAlbumCoverChange: (albumKey) => void applyCoverFromUrl(mp3Api.getAlbumCoverUrl(albumKey)),
   });
 
   const applyMp3Info = (info: MP3Info) => {
@@ -204,12 +213,13 @@ export function EditPage({ filename, onBack }: EditPageProps) {
                 onChange={(e) => setArtist(e.target.value)}
                 disabled={saving || !current}
               />
-              <IconField
+              <SuggestField
                 icon={DiscAlbum}
                 label="Album"
                 value={album}
                 onChange={(e) => setAlbum(e.target.value)}
                 disabled={saving || !current}
+                suggestions={albumSuggestions}
               />
 
               <div className="metadata-actions">
