@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import type { Area, Point } from 'react-easy-crop';
 import { errorMessage } from '../../utils/formatters';
@@ -69,6 +69,7 @@ export function useCoverImageCrop({
   const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null);
   const [isCropModalOpen, setIsCropModalOpen] = useState(false);
   const [isApplyingCrop, setIsApplyingCrop] = useState(false);
+  const latestCoverRequest = useRef(0);
 
   const applyCover = async (imageSrc: string, cropArea: Area) => {
     const croppedImage = await getCroppedCoverDataUrl(imageSrc, cropArea);
@@ -90,6 +91,7 @@ export function useCoverImageCrop({
     try {
       const dataUrl = await fileToDataUrl(file);
       await loadImage(dataUrl);
+      latestCoverRequest.current += 1;
       setCropSource(dataUrl);
       setCrop({ x: 0, y: 0 });
       setZoom(1);
@@ -102,17 +104,21 @@ export function useCoverImageCrop({
   };
 
   const applyCoverFromUrl = async (url: string) => {
+    latestCoverRequest.current += 1;
+    const request = latestCoverRequest.current;
     try {
       const response = await fetch(url);
       if (!response.ok) throw new Error('Failed to load the cover');
       const blob = await response.blob();
-      setCoverImageBase64(await fileToDataUrl(blob));
+      const dataUrl = await fileToDataUrl(blob);
+      if (latestCoverRequest.current !== request) return false;
+      setCoverImageBase64(dataUrl);
       setCoverFile(new File([blob], outputFilename, { type: blob.type }));
       setCropSource(null);
       onClearError?.();
       return true;
     } catch (err) {
-      onError(errorMessage(err, 'Failed to load the cover'));
+      if (latestCoverRequest.current === request) onError(errorMessage(err, 'Failed to load the cover'));
       return false;
     }
   };
@@ -139,6 +145,7 @@ export function useCoverImageCrop({
   };
 
   const handleRemoveCover = () => {
+    latestCoverRequest.current += 1;
     setCoverImageBase64(undefined);
     setCoverFile(null);
     setCropSource(null);
