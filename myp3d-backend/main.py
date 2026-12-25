@@ -9,12 +9,13 @@ from fastapi.responses import JSONResponse
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from routers import albums, cache, download, export, favorites, health, mp3s, music, peer, playlists, queue, search, spotify, stats, sync, system, youtube
+from routers import albums, cache, download, export, favorites, health, itunes as itunes_router, mp3s, music, peer, playlists, queue, search, spotify, stats, sync, system, youtube
 from services import audio_fingerprint, database_sync, db, date_service, favorite_playlist, favorite_service, mp3_service, playlist_service, queue_service
 from services.apple_music import sync as apple_music
 from services.config import API_PORT, API_RELOAD, VERSION
 from services.discovery_service import discovery
 from services.errors import AppError
+from services.itunes import sync as itunes
 
 PEER_PREFIX = "/peer/"
 ALLOWED_ORIGINS = [f"http://{host}:{port}" for host in ("localhost", "127.0.0.1") for port in (5173, 5174, 4173)]
@@ -57,8 +58,9 @@ async def lifespan(_: FastAPI):
     playlist_service.init()
     favorite_service.init()
     date_service.init()
-    apple_music.playlists.init()
-    apple_music.songs.init()
+    for music_app in (apple_music, itunes):
+        music_app.playlists.init()
+        music_app.songs.init()
     audio_fingerprint.init()
     audio_fingerprint.prune_file_cache()
     database_sync.purge_tombstones()
@@ -83,7 +85,7 @@ async def app_error(_: Request, exc: AppError):
     return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
 
 
-for module in (download, albums, mp3s, youtube, stats, search, cache, sync, peer, music, queue, spotify, export, health, playlists, favorites, system):
+for module in (download, albums, mp3s, youtube, stats, search, cache, sync, peer, music, itunes_router, queue, spotify, export, health, playlists, favorites, system):
     app.include_router(module.router)
 
 

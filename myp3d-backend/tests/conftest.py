@@ -57,6 +57,7 @@ from services import (  # noqa: E402
 )
 from services.apple_music import sync as apple_music  # noqa: E402
 from services.discovery_service import discovery  # noqa: E402
+from services.itunes import sync as itunes  # noqa: E402
 from tests import seed  # noqa: E402
 from tests.fakes import FakeWeb, FakeYoutube, FakeYTMusic  # noqa: E402
 
@@ -103,8 +104,9 @@ def _reset_state() -> None:
     playlist_service.init()
     favorite_service.init()
     date_service.init()
-    apple_music.playlists.init()
-    apple_music.songs.init()
+    for music in (apple_music, itunes):
+        music.playlists.init()
+        music.songs.init()
     audio_fingerprint.init()
     mp3_service.invalidate_library_cache()
     mp3_service._file_infos.clear()
@@ -115,8 +117,9 @@ def _reset_state() -> None:
     queue_service._progress.clear()
     queue_service._worker = None
     sync_service._session = None
-    apple_music.songs.slot.job = None
-    apple_music.playlists.slot.job = None
+    for music in (apple_music, itunes):
+        music.songs.slot.job = None
+        music.playlists.slot.job = None
     spotify_service._track_details.cache_clear()
 
 
