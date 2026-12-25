@@ -11,10 +11,10 @@ on run argv
 		set oldTrack to item 1 of oldMatches
 
 		try
-			set favorited of newTrack to favorited of oldTrack
+			set favorited of newTrack to (get favorited of oldTrack)
 		end try
 		try
-			set played count of newTrack to played count of oldTrack
+			set played count of newTrack to (get played count of oldTrack)
 		end try
 
 		repeat with targetPlaylist in (every user playlist whose smart is false and special kind is none)
