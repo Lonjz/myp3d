@@ -5,6 +5,7 @@ import { API_BASE } from '../src/api/mp3Api';
 import type { AlbumInfo, LibraryStats, MP3Info, TagSuggestion, YouTubeArtist, YouTubePlaylist, YouTubeSearchResult } from '../src/api/mp3Api';
 import type { PlaylistDetail, PlaylistInfo } from '../src/api/playlistApi';
 import type { QueueItem } from '../src/api/queueApi';
+import type { MusicDiff, MusicPlaylistDiff, MusicStatus } from '../src/api/musicApi';
 import type { ArtistTrack, NamingTrack, SilentTrack } from '../src/api/healthApi';
 import { albumKeyOf, makePlaylist, makeQueueItem, stamp } from './factories';
 import type { PlaylistRecord } from './factories';
@@ -39,6 +40,7 @@ interface Store {
   silent: SilentTrack[];
   naming: NamingTrack[];
   artists: ArtistTrack[];
+  itunes: { status: MusicStatus; songs: MusicDiff; playlists: MusicPlaylistDiff };
 }
 
 const emptyStore = (): Store => ({
@@ -55,6 +57,11 @@ const emptyStore = (): Store => ({
   silent: [],
   naming: [],
   artists: [],
+  itunes: {
+    status: { available: false, detected_folder: null, problem: null },
+    songs: { only_in_music: [], both: [], only_in_library: [] },
+    playlists: { songs_pending: 0, only_in_music: [], in_sync: [], to_sync: [] },
+  },
 });
 
 let store = emptyStore();
@@ -439,7 +446,13 @@ const handlers = [
   route('get', '/sync/peers', () => []),
   route('get', '/sync/session', () => null),
 
-  route('get', '/music/status', () => ({ available: false, detected_folder: null })),
+  route('get', '/music/status', () => ({ available: false, detected_folder: null, problem: null })),
+  route('get', '/itunes/status', () => store.itunes.status),
+  route('get', '/itunes/sync', () => null),
+  route('post', '/itunes/diff', () => store.itunes.songs),
+  route('post', '/itunes/sync', () => ({ status: 'done', total: 1, added: 1, updated: 0, failed: [], without_art: [], error: null })),
+  route('get', '/itunes/playlists/sync', () => null),
+  route('post', '/itunes/playlists/diff', () => store.itunes.playlists),
 
   route('get', '/system/info', () => ({ version: '1.0.0', device_name: 'This PC' })),
 

@@ -19,6 +19,7 @@ import {
   Star,
   StarOff,
   Trash2,
+  TriangleAlert,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { mp3Api } from '../api/mp3Api';
@@ -29,6 +30,8 @@ import { AlbumColumns } from '../components/music/AlbumColumns';
 import { MusicJobPanel } from '../components/music/MusicJobPanel';
 import { PlaylistColumns } from '../components/music/PlaylistColumns';
 import { useAlbumHealth } from '../components/music/useAlbumHealth';
+import { useMusicSource } from '../components/music/useMusicSource';
+import type { MusicSource } from '../components/music/useMusicSource';
 import { useMusicSync } from '../components/music/useMusicSync';
 import { usePlaylistMusicSync } from '../components/music/usePlaylistMusicSync';
 import { Chip } from '../components/ui/Chip';
@@ -57,15 +60,15 @@ const hasChanges = (pair: MusicPair) => pair.changes.length > 0;
 
 const trackSortKey = (track: MP3Info) => `${track.artist ?? ''}\u0000${track.title || track.filename}`;
 
-const changeTitle = (change: MusicChange, { track, music }: MusicPair) => {
+const changeTitle = (app: string, change: MusicChange, { track, music }: MusicPair) => {
   if (change === 'title') return `${music.name || '-'} → ${track.title}`;
   if (change === 'artist') return `${music.artist || '-'} → ${track.artist}`;
   if (change === 'album') return `${music.album || '-'} → ${track.album}`;
   if (change === 'audio') return 'Audio from myp3d';
   if (change === 'favorite') return 'Favourite in myp3d';
   if (change === 'unfavorite') return 'Unfavourite in myp3d';
-  if (change === 'favorite_music') return 'Favourite in Apple Music';
-  if (change === 'unfavorite_music') return 'Unfavourite in Apple Music';
+  if (change === 'favorite_music') return `Favourite in ${app}`;
+  if (change === 'unfavorite_music') return `Unfavourite in ${app}`;
   return 'Cover art';
 };
 
@@ -79,24 +82,24 @@ function TrackRow({ track, children }: { track: MP3Info; children: ReactNode }) 
   );
 }
 
-function LocalRow({ track }: { track: MP3Info }) {
+function LocalRow({ app, track }: { app: string; track: MP3Info }) {
   return (
     <TrackRow track={track}>
       <span className="music-changes">
-        <ChangeBadge icon={Plus} label="Add to Apple Music" />
+        <ChangeBadge icon={Plus} label={`Add to ${app}`} />
       </span>
     </TrackRow>
   );
 }
 
-function PairRow({ pair }: { pair: MusicPair }) {
+function PairRow({ app, pair }: { app: string; pair: MusicPair }) {
   const { track, changes } = pair;
   return (
     <TrackRow track={track}>
       {changes.length > 0 && (
         <span className="music-changes">
           {changes.map((change) => (
-            <ChangeBadge key={change} icon={CHANGE_ICONS[change]} label={changeTitle(change, pair)} />
+            <ChangeBadge key={change} icon={CHANGE_ICONS[change]} label={changeTitle(app, change, pair)} />
           ))}
         </span>
       )}
@@ -130,25 +133,19 @@ function MusicEmpty({ scanning }: { scanning: boolean }) {
   );
 }
 
-export function MusicPage() {
-  const songs = useMusicSync();
-  const { available, loadFailed, retry, folder, setFolder } = songs;
+function MusicSyncPage({ source }: { source: MusicSource }) {
+  const { api, status } = source;
+  const app = api.name;
+  const songs = useMusicSync(source);
+  const { loadFailed, retry, folder, setFolder } = songs;
   const [step, setStep] = useState<MusicStep>('songs');
-  const playlists = usePlaylistMusicSync(folder, available === true && step === 'playlists');
-  const albums = useAlbumHealth(available === true && step === 'albums');
+  const playlists = usePlaylistMusicSync(api, folder, step === 'playlists');
+  const albums = useAlbumHealth(api, step === 'albums');
 
-  if (available === null) {
+  if (loadFailed) {
     return (
       <div className="page sync-page music-page">
-        {loadFailed ? <LoadFailed label="Couldn't check Apple Music" onRetry={retry} /> : <EmptyState loading />}
-      </div>
-    );
-  }
-
-  if (!available) {
-    return (
-      <div className="page sync-page music-page">
-        <EmptyState icon={AppleMusicIcon} text="macOS only" />
+        <LoadFailed label={`Couldn't check ${app}`} onRetry={retry} />
       </div>
     );
   }
@@ -195,6 +192,7 @@ export function MusicPage() {
         const { job } = playlists;
         return (
           <MusicJobPanel
+            app={app}
             status={job.status}
             error={job.error}
             total={job.total}
@@ -212,7 +210,7 @@ export function MusicPage() {
       }
       if (!playlists.diff) return <MusicEmpty scanning={playlists.scanning} />;
       return (
-        <PlaylistColumns diff={playlists.diff} scanning={playlists.scanning} />
+        <PlaylistColumns app={app} diff={playlists.diff} scanning={playlists.scanning} />
       );
     }
 
@@ -220,6 +218,7 @@ export function MusicPage() {
       const { job } = songs;
       return (
         <MusicJobPanel
+          app={app}
           status={job.status}
           error={job.error}
           total={job.total}
@@ -238,22 +237,22 @@ export function MusicPage() {
     const { diff } = songs;
     return (
       <div className={cx('music-columns', songs.scanning && 'is-scanning')} aria-busy={songs.scanning}>
-        <DiffColumn icon={AppleMusicIcon} label="Only in Apple Music" count={diff.only_in_music.length}>
+        <DiffColumn icon={AppleMusicIcon} label={`Only in ${app}`} count={diff.only_in_music.length}>
           {diff.only_in_music.map((track) => (
             <MusicRow key={track.persistent_id} track={track} />
           ))}
         </DiffColumn>
         <DiffColumn icon={Check} label="In both" count={inBoth.length}>
           {inBoth.map((pair) => (
-            <PairRow key={pair.track.filename} pair={pair} />
+            <PairRow key={pair.track.filename} app={app} pair={pair} />
           ))}
         </DiffColumn>
         <DiffColumn icon={RefreshCw} label="To sync" count={toSync.length}>
           {toSync.map((entry) =>
             entry.music ? (
-              <PairRow key={entry.track.filename} pair={entry} />
+              <PairRow key={entry.track.filename} app={app} pair={entry} />
             ) : (
-              <LocalRow key={entry.track.filename} track={entry.track} />
+              <LocalRow key={entry.track.filename} app={app} track={entry.track} />
             ),
           )}
         </DiffColumn>
@@ -265,7 +264,7 @@ export function MusicPage() {
     <>
       <IconField
         icon={Folder}
-        label="Apple Music folder"
+        label={`${app} folder`}
         className={cx('music-folder', folderMissing && 'is-invalid')}
         value={folder}
         onChange={(e) => setFolder(e.target.value)}
@@ -286,7 +285,7 @@ export function MusicPage() {
       {step === 'songs' && (
         <IconButton
           icon={ImageOff}
-          label="Find missing covers in Apple Music"
+          label={`Find missing covers in ${app}`}
           onClick={() => void songs.checkArt()}
           disabled={songs.scanning || folderMissing || jobOpen || anySyncing}
         />
@@ -297,8 +296,8 @@ export function MusicPage() {
         className="music-add"
         onClick={startSync}
         disabled={active.busy || active.scanning || jobOpen || anySyncing || songsBlocking || pendingCount === 0}
-        title={songsBlocking ? 'Sync songs first' : 'Sync with Apple Music'}
-        label={songsBlocking ? 'Sync songs first' : `Sync ${pendingCount} with Apple Music`}
+        title={songsBlocking ? 'Sync songs first' : `Sync with ${app}`}
+        label={songsBlocking ? 'Sync songs first' : `Sync ${pendingCount} with ${app}`}
       />
     </>
   );
@@ -330,10 +329,24 @@ export function MusicPage() {
           onChange={switchStep}
           disabled={anySyncing}
         />
+        {status.problem && <Chip icon={TriangleAlert} title={status.problem} label={status.problem}>{null}</Chip>}
         {step === 'albums' ? albumTools : syncTools}
       </div>
 
       {renderBody()}
+    </div>
+  );
+}
+
+export function MusicPage() {
+  const { source, loadFailed, retry } = useMusicSource();
+
+  if (source?.status.available) return <MusicSyncPage source={source} />;
+
+  return (
+    <div className="page sync-page music-page">
+      {source && <EmptyState icon={AppleMusicIcon} text={source.status.problem ?? 'macOS or Windows only'} />}
+      {!source && (loadFailed ? <LoadFailed label="Couldn't check Apple Music" onRetry={retry} /> : <EmptyState loading />)}
     </div>
   );
 }

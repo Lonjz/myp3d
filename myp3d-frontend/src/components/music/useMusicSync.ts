@@ -1,62 +1,64 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { musicApi } from '../../api/musicApi';
-import type { MusicDiff, MusicSync } from '../../api/musicApi';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import type { MusicApi, MusicDiff, MusicSync } from '../../api/musicApi';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { errorMessage } from '../../utils/formatters';
 import { useToast } from '../messages/toastContext';
 import { useMusicJob } from './useMusicJob';
 import type { MusicJobApi } from './useMusicJob';
+import { FOLDER_KEY } from './useMusicSource';
+import type { MusicSource } from './useMusicSource';
 
-const SONG_SYNC: MusicJobApi<MusicDiff, MusicSync> = {
-  diff: musicApi.diff,
-  status: musicApi.syncStatus,
-  start: musicApi.startSync,
-  dismiss: musicApi.dismiss,
+const songSync = (api: MusicApi): MusicJobApi<MusicDiff, MusicSync> => ({
+  diff: api.diff,
+  status: api.syncStatus,
+  start: api.startSync,
+  dismiss: api.dismiss,
   doneEvent: 'favorites-changed',
   errors: {
-    diff: 'Failed to compare with Apple Music',
-    start: 'Failed to sync with Apple Music',
-    dismiss: 'Failed to close the Apple Music sync',
+    diff: `Failed to compare with ${api.name}`,
+    start: `Failed to sync with ${api.name}`,
+    dismiss: `Failed to close the ${api.name} sync`,
   },
-};
+});
 
-export function useMusicSync() {
+export function useMusicSync({ api, status }: MusicSource) {
   const { showError } = useToast();
-  const [folder, setFolder] = usePersistentState('music:folder', '');
-  const [available, setAvailable] = useState<boolean | null>(null);
+  const [folder, setFolder] = usePersistentState(FOLDER_KEY, '');
   const [loadFailed, setLoadFailed] = useState(false);
-  const { folderRef, setJob, scan, ...job } = useMusicJob(folder, SONG_SYNC);
+  const { folderRef, setJob, scan, ...job } = useMusicJob(folder, useMemo(() => songSync(api), [api]));
   const startedRef = useRef(false);
 
-  const load = useCallback(async () => {
+  const load = async () => {
     try {
-      const status = await musicApi.status(!folderRef.current.trim());
-      setAvailable(status.available);
-      if (!status.available) return;
+      const current = await api.syncStatus();
       if (!folderRef.current.trim() && status.detected_folder) {
         folderRef.current = status.detected_folder;
         setFolder(status.detected_folder);
       }
-      setJob(await musicApi.syncStatus());
+      setJob(current);
       await scan();
     } catch (err) {
       setLoadFailed(true);
-      showError(errorMessage(err, 'Failed to check Apple Music'));
+      showError(errorMessage(err, `Failed to check ${api.name}`));
     }
-  }, [folderRef, scan, setFolder, setJob, showError]);
+  };
+
+  const loadOnce = useEffectEvent(() => {
+    void load();
+  });
 
   useEffect(() => {
     if (startedRef.current) return;
     startedRef.current = true;
-    void load();
-  }, [load]);
+    loadOnce();
+  }, []);
 
   const retry = () => {
     setLoadFailed(false);
     void load();
   };
 
-  const checkArt = () => scan(musicApi.checkArt, 'Failed to check the covers in Apple Music');
+  const checkArt = () => scan(api.checkArt, `Failed to check the covers in ${api.name}`);
 
-  return { available, loadFailed, retry, folder, setFolder, scan, checkArt, ...job };
+  return { loadFailed, retry, folder, setFolder, scan, checkArt, ...job };
 }

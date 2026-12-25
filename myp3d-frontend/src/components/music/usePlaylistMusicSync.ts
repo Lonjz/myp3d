@@ -1,27 +1,26 @@
-import { useEffect, useRef } from 'react';
-import { musicApi } from '../../api/musicApi';
-import type { MusicPlaylistDiff, MusicPlaylistSync } from '../../api/musicApi';
+import { useEffect, useMemo, useRef } from 'react';
+import type { MusicApi, MusicPlaylistDiff, MusicPlaylistSync } from '../../api/musicApi';
 import { errorMessage } from '../../utils/formatters';
 import { useToast } from '../messages/toastContext';
 import { useMusicJob } from './useMusicJob';
 import type { MusicJobApi } from './useMusicJob';
 
-const PLAYLIST_SYNC: MusicJobApi<MusicPlaylistDiff, MusicPlaylistSync> = {
-  diff: musicApi.playlistDiff,
-  status: musicApi.playlistSyncStatus,
-  start: musicApi.startPlaylistSync,
-  dismiss: musicApi.dismissPlaylistSync,
+const playlistSync = (api: MusicApi): MusicJobApi<MusicPlaylistDiff, MusicPlaylistSync> => ({
+  diff: api.playlistDiff,
+  status: api.playlistSyncStatus,
+  start: api.startPlaylistSync,
+  dismiss: api.dismissPlaylistSync,
   doneEvent: 'playlists-changed',
   errors: {
-    diff: 'Failed to compare playlists with Apple Music',
-    start: 'Failed to sync playlists with Apple Music',
+    diff: `Failed to compare playlists with ${api.name}`,
+    start: `Failed to sync playlists with ${api.name}`,
     dismiss: 'Failed to close the playlist sync',
   },
-};
+});
 
-export function usePlaylistMusicSync(folder: string, active: boolean) {
+export function usePlaylistMusicSync(api: MusicApi, folder: string, active: boolean) {
   const { showError } = useToast();
-  const { folderRef, setJob, scan, ...job } = useMusicJob(folder, PLAYLIST_SYNC);
+  const { folderRef, setJob, scan, ...job } = useMusicJob(folder, useMemo(() => playlistSync(api), [api]));
   const startedRef = useRef(false);
 
   useEffect(() => {
@@ -30,7 +29,7 @@ export function usePlaylistMusicSync(folder: string, active: boolean) {
 
     const load = async () => {
       try {
-        setJob(await musicApi.playlistSyncStatus());
+        setJob(await api.playlistSyncStatus());
       } catch (err) {
         showError(errorMessage(err, 'Failed to load the playlist sync'));
       }
@@ -38,7 +37,7 @@ export function usePlaylistMusicSync(folder: string, active: boolean) {
     };
 
     void load();
-  }, [active, folder, folderRef, scan, setJob, showError]);
+  }, [active, api, folder, folderRef, scan, setJob, showError]);
 
   return { scan, ...job };
 }

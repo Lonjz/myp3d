@@ -4,6 +4,7 @@ import type { BulkResult, MP3Info } from './mp3Api';
 export interface MusicStatus {
   available: boolean;
   detected_folder: string | null;
+  problem: string | null;
 }
 
 export interface MusicTrack {
@@ -94,52 +95,59 @@ export interface MusicPlaylistSync {
   error: string | null;
 }
 
-export const musicApi = {
+export const createMusicApi = (base: string, name: string) => ({
+  name,
+
   status(detect: boolean): Promise<MusicStatus> {
-    return apiFetch(`/music/status?detect=${detect}`, undefined, 'Failed to check Apple Music');
+    return apiFetch(`${base}/status?detect=${detect}`, undefined, `Failed to check ${name}`);
   },
 
   diff(folder: string): Promise<MusicDiff> {
-    return apiFetch('/music/diff', jsonInit('POST', { folder }), 'Failed to compare with Apple Music');
+    return apiFetch(`${base}/diff`, jsonInit('POST', { folder }), `Failed to compare with ${name}`);
   },
 
   checkArt(folder: string): Promise<MusicDiff> {
-    return apiFetch('/music/art/check', jsonInit('POST', { folder }), 'Failed to check the covers in Apple Music');
+    return apiFetch(`${base}/art/check`, jsonInit('POST', { folder }), `Failed to check the covers in ${name}`);
   },
 
   startSync(folder: string): Promise<MusicSync> {
-    return apiFetch('/music/sync', jsonInit('POST', { folder }), 'Failed to sync with Apple Music');
+    return apiFetch(`${base}/sync`, jsonInit('POST', { folder }), `Failed to sync with ${name}`);
   },
 
   syncStatus(): Promise<MusicSync | null> {
-    return apiFetch('/music/sync', undefined, 'Failed to load the Apple Music sync');
+    return apiFetch(`${base}/sync`, undefined, `Failed to load the ${name} sync`);
   },
 
   dismiss(): Promise<{ success: boolean }> {
-    return apiFetch('/music/sync/dismiss', jsonInit('POST', {}), 'Failed to close the Apple Music sync');
+    return apiFetch(`${base}/sync/dismiss`, jsonInit('POST', {}), `Failed to close the ${name} sync`);
   },
 
   playlistDiff(folder: string): Promise<MusicPlaylistDiff> {
-    return apiFetch('/music/playlists/diff', jsonInit('POST', { folder }), 'Failed to compare playlists with Apple Music');
+    return apiFetch(`${base}/playlists/diff`, jsonInit('POST', { folder }), `Failed to compare playlists with ${name}`);
   },
 
   startPlaylistSync(folder: string): Promise<MusicPlaylistSync> {
-    return apiFetch('/music/playlists/sync', jsonInit('POST', { folder }), 'Failed to sync playlists with Apple Music');
+    return apiFetch(`${base}/playlists/sync`, jsonInit('POST', { folder }), `Failed to sync playlists with ${name}`);
   },
 
   playlistSyncStatus(): Promise<MusicPlaylistSync | null> {
-    return apiFetch('/music/playlists/sync', undefined, 'Failed to load the playlist sync');
+    return apiFetch(`${base}/playlists/sync`, undefined, 'Failed to load the playlist sync');
   },
 
   dismissPlaylistSync(): Promise<{ success: boolean }> {
-    return apiFetch('/music/playlists/sync/dismiss', jsonInit('POST', {}), 'Failed to close the playlist sync');
+    return apiFetch(`${base}/playlists/sync/dismiss`, jsonInit('POST', {}), 'Failed to close the playlist sync');
   },
 
   albums(): Promise<MusicAlbumIssue[]> {
-    return apiFetch('/music/albums', undefined, 'Failed to check the album artists');
+    return apiFetch(`${base}/albums`, undefined, 'Failed to check the album artists');
   },
 
   fixAlbums(keys: string[]): Promise<BulkResult> {
-    return apiFetch('/music/albums/fix', jsonInit('POST', { keys }), 'Failed to clear the album artists');
+    return apiFetch(`${base}/albums/fix`, jsonInit('POST', { keys }), 'Failed to clear the album artists');
   },
-};
+});
+
+export type MusicApi = ReturnType<typeof createMusicApi>;
+
+export const appleMusicApi = createMusicApi('/music', 'Apple Music');
+export const itunesApi = createMusicApi('/itunes', 'iTunes');

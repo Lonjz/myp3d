@@ -6,6 +6,7 @@ import { Spinner } from '../ui/Spinner';
 import { IconButton } from '../ui/IconButton';
 
 interface MusicJobPanelProps {
+  app: string;
   status: 'syncing' | 'done' | 'failed';
   error: string | null;
   total: number;
@@ -16,13 +17,13 @@ interface MusicJobPanelProps {
   children: ReactNode;
 }
 
-export function MusicJobPanel({ status, error, total, done, failed, busy, onDismiss, children }: MusicJobPanelProps) {
+export function MusicJobPanel({ app, status, error, total, done, failed, busy, onDismiss, children }: MusicJobPanelProps) {
   if (status === 'syncing') {
     return (
       <section className="sync-panel glass" aria-live="polite">
         <Spinner />
         <div className="sync-panel__progress">
-          <ProgressRow icon={AppleMusicIcon} label="Syncing with Apple Music" progress={{ total, done, finished: false }} />
+          <ProgressRow icon={AppleMusicIcon} label={`Syncing with ${app}`} progress={{ total, done, finished: false }} />
         </div>
       </section>
     );

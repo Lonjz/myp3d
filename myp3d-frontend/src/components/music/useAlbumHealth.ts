@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { musicApi } from '../../api/musicApi';
-import type { MusicAlbumIssue } from '../../api/musicApi';
+import type { MusicAlbumIssue, MusicApi } from '../../api/musicApi';
 import { useSelection } from '../../hooks/useSelection';
 import { useToast } from '../messages/toastContext';
 import { countOf, errorMessage } from '../../utils/formatters';
 
-export function useAlbumHealth(active: boolean) {
+export function useAlbumHealth(api: MusicApi, active: boolean) {
   const { showSuccess, showError } = useToast();
   const [albums, setAlbums] = useState<MusicAlbumIssue[] | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -16,13 +15,13 @@ export function useAlbumHealth(active: boolean) {
   const scan = useCallback(async () => {
     setScanning(true);
     try {
-      setAlbums(await musicApi.albums());
+      setAlbums(await api.albums());
     } catch (err) {
       showError(errorMessage(err, 'Failed to check the album artists'));
     } finally {
       setScanning(false);
     }
-  }, [showError]);
+  }, [api, showError]);
 
   useEffect(() => {
     if (!active || startedRef.current) return;
@@ -35,7 +34,7 @@ export function useAlbumHealth(active: boolean) {
     if (keys.length === 0) return;
     setBusy(true);
     try {
-      const result = await musicApi.fixAlbums(keys);
+      const result = await api.fixAlbums(keys);
       selection.drop(result.updated);
       if (result.failed.length === 0) showSuccess(`Cleared the album artist on ${countOf(result.updated.length, 'album')}`);
       else if (keys.length === 1) showError(`Couldn't clear the album artist: ${result.failed[0].detail}`);
