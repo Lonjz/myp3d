@@ -3,16 +3,23 @@ on run
 	set recSep to character id 30
 	set groupSep to character id 29
 
+	set {trackIds, trackNames, trackArtists, trackAlbums, trackAlbumArtists} to {{}, {}, {}, {}, {}}
+	set {fileIds, fileLocations, favoriteIds} to {{}, {}, {}}
+
 	tell application "Music"
 		tell library playlist 1
-			set trackIds to persistent ID of every track
-			set trackNames to name of every track
-			set trackArtists to artist of every track
-			set trackAlbums to album of every track
-			set trackAlbumArtists to album artist of every track
-			set fileIds to persistent ID of every file track
-			set fileLocations to location of every file track
-			set favoriteIds to persistent ID of every track whose favorited is true
+			if (count of tracks) > 0 then
+				set trackIds to persistent ID of every track
+				set trackNames to name of every track
+				set trackArtists to artist of every track
+				set trackAlbums to album of every track
+				set trackAlbumArtists to album artist of every track
+			end if
+			if (count of file tracks) > 0 then
+				set fileIds to persistent ID of every file track
+				set fileLocations to location of every file track
+			end if
+			if (count of (every track whose favorited is true)) > 0 then set favoriteIds to persistent ID of every track whose favorited is true
 		end tell
 	end tell
 
