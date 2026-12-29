@@ -3,6 +3,7 @@ import os
 import tempfile
 from collections import Counter
 from dataclasses import asdict, dataclass, field
+from itertools import takewhile
 from pathlib import Path
 from typing import Optional
 
@@ -70,6 +71,7 @@ class Plan:
     persistent_id: Optional[str] = None
     local: list[str] = field(default_factory=list)
     apple: list[str] = field(default_factory=list)
+    apple_tracks: list[str] = field(default_factory=list)
     apple_add: list[str] = field(default_factory=list)
     apple_remove: list[tuple[int, str]] = field(default_factory=list)
     write_local: bool = False
@@ -116,11 +118,8 @@ def rename_track(old: str, new: str) -> None:
             _save_link(playlist_id, persistent_id, snapshot)
 
 
-def _mark_pending(playlist_id: str) -> None:
-    link = _read_links().get(playlist_id)
-    if link is None:
-        return
-    persistent_id, snapshot = link
+def _mark_pending(playlist_id: str, persistent_id: str) -> None:
+    _, snapshot = _read_links().get(playlist_id, (persistent_id, Snapshot(ordered=True)))
     snapshot.pending = True
     _save_link(playlist_id, persistent_id, snapshot)
 
@@ -181,6 +180,34 @@ def _edit(track_ids: list[str], file_of: dict[str, str], target: list[str]) -> t
             continue
         removals.append((index, track_id))
     return removals[::-1], target[matched:]
+
+
+def _longest_run(track_ids: list[str], wanted: list[str]) -> tuple[int, int]:
+    start, length = 0, 0
+    for position, track_id in enumerate(track_ids):
+        if track_id != wanted[0]:
+            continue
+        size = sum(1 for _ in takewhile(lambda pair: pair[0] == pair[1], zip(track_ids[position:], wanted)))
+        if size > length:
+            start, length = position + 1, size
+    return start, length
+
+
+def _to_changes(track_ids: list[str], removals: list[tuple[int, str]], additions: list[str]) -> list[str]:
+    changes = [f"+{track_id}" for track_id in additions[:1]]
+    waiting = additions[1:]
+    while waiting:
+        start, length = _longest_run(track_ids, waiting)
+        changes.append(f"+{start}:{start + length - 1}" if length else f"+{waiting[0]}")
+        waiting = waiting[max(length, 1):]
+
+    ranges: list[tuple[int, int]] = []
+    for index, _ in removals:
+        if ranges and ranges[-1][0] == index + 1:
+            ranges[-1] = (index, ranges[-1][1])
+            continue
+        ranges.append((index, index))
+    return changes + [f"-{first}:{last}" for first, last in ranges]
 
 
 def plan_sync(
@@ -274,6 +301,7 @@ def plan_sync(
             persistent_id=apple.persistent_id,
             local=local_result,
             apple=apple_result,
+            apple_tracks=apple.track_ids,
             apple_add=apple_add,
             apple_remove=apple_remove,
             write_local=write_local,
@@ -389,14 +417,14 @@ def diff(folder: str) -> MusicPlaylistDiff:
 def _write_apple(plan: Plan, persistent_id: Optional[str], file_of_pid: dict[str, str]) -> tuple[str, Optional[str]]:
     cover = playlist_service.get_cover(plan.playlist_id) if plan.push_cover and plan.playlist_id else None
     with temp_image(cover[0] if cover else None) as art_path:
-        removals = [f"-{index}:{track_id}" for index, track_id in plan.apple_remove]
-        changes = removals + [f"+{file_of_pid[filename]}" for filename in plan.apple_add]
+        changes = _to_changes(plan.apple_tracks, plan.apple_remove, [file_of_pid[filename] for filename in plan.apple_add])
         result = run_script(
             "write_playlist",
             persistent_id or "",
             plan.name,
             plan.description,
             art_path or "",
+            FIELD_SEP.join(plan.apple_tracks),
             *changes,
             timeout=PLAYLIST_TIMEOUT_S,
         )
@@ -466,7 +494,7 @@ def _apply(plan: Plan, file_of_pid: dict[str, str]) -> tuple[str, Optional[str]]
     art_problem = None
     persistent_id = plan.persistent_id
     if plan.write_apple:
-        _mark_pending(plan.playlist_id)
+        _mark_pending(plan.playlist_id, plan.persistent_id)
         persistent_id, art_problem = _write_apple(plan, plan.persistent_id, file_of_pid)
     _save_link(plan.playlist_id, persistent_id, _snapshot(plan.playlist_id, plan))
     return "updated", art_problem
