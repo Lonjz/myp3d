@@ -7,7 +7,7 @@ from models.sync import SyncPlaylistRecord, SyncQueueRecord
 from services import database_sync, favorite_playlist, music_playlist_service, playlist_service, queue_service
 from services.db import connect
 from services.music_playlist_service import ApplePlaylist, Snapshot, plan_sync
-from services.music_service import FIELD_SEP
+from services.music_service import FIELD_SEP, RECORD_SEP
 from services.errors import AppError
 from services.playlist_service import PlaylistState
 
@@ -276,6 +276,29 @@ def test_exports_add_top_down_and_imports_keep_the_shown_order():
 
     [imported] = plan_sync([apple_playlist(["P3", "P2", "P1"])], [], {}, FILE_OF, set(FILE_OF.values()))
     assert (imported.action, imported.local) == ("import", ["c.mp3", "b.mp3", "a.mp3"])
+
+
+def test_an_empty_apple_playlist_is_read_next_to_the_others(monkeypatch):
+    records = [["APL", "empty", ""], ["APL2", "mix", "", "P1", "P2"]]
+    monkeypatch.setattr(music_playlist_service, "run_script", lambda *args, **kwargs: RECORD_SEP.join(FIELD_SEP.join(record) for record in records))
+    assert [(playlist.name, playlist.track_ids) for playlist in music_playlist_service._read_playlists()] == [("empty", []), ("mix", ["P1", "P2"])]
+
+
+def test_an_empty_apple_playlist_syncs_like_any_other():
+    songs = ["b.mp3", "a.mp3"]
+    assert paired([], [], [], []).action == "in_sync"
+
+    filled = paired(songs, [], [], [])
+    assert (filled.action, filled.apple_remove, filled.apple_add) == ("push", [], songs)
+
+    emptied = paired(songs, [], songs, songs)
+    assert (emptied.action, emptied.local, emptied.write_apple) == ("pull", [], False)
+
+    [linked] = plan_sync([apple_playlist([])], [local_state(songs)], {}, FILE_OF, set(FILE_OF.values()))
+    assert (linked.action, linked.local, linked.apple_add) == ("link", songs, songs)
+
+    [imported] = plan_sync([apple_playlist([])], [], {}, FILE_OF, set(FILE_OF.values()))
+    assert (imported.action, imported.local) == ("import", [])
 
 
 def test_a_first_link_puts_apple_only_songs_on_top():
