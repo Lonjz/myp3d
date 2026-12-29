@@ -16,7 +16,9 @@ on run
 					set playlistDescription to description of candidate
 					if playlistDescription is missing value then set playlistDescription to ""
 				end try
-				set fields to {persistent ID of candidate, name of candidate, playlistDescription} & (persistent ID of every track of candidate)
+				set trackIds to {}
+				if (count of tracks of candidate) > 0 then set trackIds to persistent ID of every track of candidate
+				set fields to {persistent ID of candidate, name of candidate, playlistDescription} & trackIds
 				set AppleScript's text item delimiters to fieldSep
 				set end of playlistsOut to fields as text
 				set AppleScript's text item delimiters to ""

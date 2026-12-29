@@ -204,20 +204,41 @@ def clear_album_artist(app: Any, *persistent_ids: str) -> str:
     return FIELD_SEP.join(missing)
 
 
-def write_playlist(app: Any, persistent_id: str, name: str, _description: str, _art_path: str, *changes: str) -> str:
-    removals = [change[1:].split(":") for change in changes if change.startswith("-")]
-    additions = [_need_track(app, change[1:]) for change in changes if change.startswith("+")]
-    playlist = _find(app.LibrarySource.Playlists, persistent_id) if persistent_id else app.CreatePlaylist(name)
-    if playlist is None:
+def _span(change: str) -> tuple[int, int]:
+    first, _, last = change[1:].partition(":")
+    return int(first), int(last)
+
+
+def _added_ids(track_ids: list[str], changes: tuple[str, ...]) -> list[str]:
+    added: list[str] = []
+    for change in changes:
+        if not change.startswith("+"):
+            continue
+        if ":" not in change:
+            added.append(change[1:])
+            continue
+        first, last = _span(change)
+        added += track_ids[first - 1 : last]
+    return added
+
+
+def write_playlist(app: Any, persistent_id: str, name: str, _description: str, _art_path: str, expected: str, *changes: str) -> str:
+    playlist = _find(app.LibrarySource.Playlists, persistent_id) if persistent_id else None
+    if persistent_id and playlist is None:
         raise WorkerError("That playlist is no longer in iTunes")
+    track_ids = _track_ids(app, playlist) if playlist is not None else []
+    if FIELD_SEP.join(track_ids) != expected:
+        raise WorkerError(PLAYLIST_CHANGED)
+    additions = [_need_track(app, track_id) for track_id in _added_ids(track_ids, changes)]
+    if playlist is None:
+        playlist = app.CreatePlaylist(name)
     if playlist.Name != name:
         playlist.Name = name
-    if removals:
-        track_ids = _track_ids(app, playlist)
-        if any(int(index) > len(track_ids) or track_ids[int(index) - 1] != track_id for index, track_id in removals):
-            raise WorkerError(PLAYLIST_CHANGED)
-    for index, _ in removals:
-        _take_out(app, playlist, int(index))
+    for change in changes:
+        if change.startswith("-"):
+            first, last = _span(change)
+            for index in range(last, first - 1, -1):
+                _take_out(app, playlist, index)
     if additions:
         _append(app, playlist, additions)
     return f"{_id_of(app, playlist)}{FIELD_SEP}noart"

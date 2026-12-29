@@ -1,11 +1,15 @@
+import random
 from datetime import datetime, timedelta, timezone
+
+import pytest
 
 from models.sync import SyncPlaylistRecord, SyncQueueRecord
 from services import database_sync, favorite_playlist, playlist_service, queue_service
-from services.db import connect
 from services.apple_music import sync as apple_music
-from services.music_sync.player import FIELD_SEP
-from services.music_sync.playlists import ApplePlaylist, Snapshot, plan_sync
+from services.db import connect
+from services.errors import AppError
+from services.music_sync.player import FIELD_SEP, RECORD_SEP
+from services.music_sync.playlists import ApplePlaylist, Snapshot, _edit, _to_changes, plan_sync
 from services.playlist_service import PlaylistState
 
 NOW = datetime(2026, 10, 1, tzinfo=timezone.utc)
@@ -145,7 +149,7 @@ def test_a_flipped_view_is_not_an_apple_edit():
     assert (plan.action, plan.local) == ("push", ["c.mp3", "b.mp3", "a.mp3"])
 
 
-def test_removals_are_sent_from_the_bottom_up_before_the_additions(monkeypatch):
+def sent_changes(monkeypatch, plan) -> list[str]:
     sent: list[str] = []
 
     def write(name, *args, timeout=0):
@@ -153,9 +157,68 @@ def test_removals_are_sent_from_the_bottom_up_before_the_additions(monkeypatch):
         return f"APL{FIELD_SEP}noart"
 
     monkeypatch.setattr(apple_music.player, "run", write)
-    plan = paired(["a.mp3", "c.mp3", "b.mp3"], ["P3", "P2", "P1"], ["c.mp3", "b.mp3", "a.mp3"], ["c.mp3", "b.mp3", "a.mp3"])
-    apple_music.playlists._write_apple(plan, "APL", {"b.mp3": "P2", "c.mp3": "P3"})
-    assert sent == ["-2:P2", "-1:P3", "+P3", "+P2"]
+    apple_music.playlists._write_apple(plan, plan.persistent_id, {filename: track_id for track_id, filename in FILE_OF.items()})
+    return sent
+
+
+def test_a_song_on_top_copies_the_rest_as_one_range(monkeypatch):
+    synced = ["c.mp3", "b.mp3", "a.mp3"]
+    plan = paired(["d.mp3", *synced], ["P3", "P2", "P1"], synced, synced)
+    assert sent_changes(monkeypatch, plan) == [FIELD_SEP.join(["P3", "P2", "P1"]), "+P4", "+1:3", "-1:3"]
+
+
+def test_a_moved_song_sends_the_songs_around_it_as_ranges(monkeypatch):
+    synced = ["a.mp3", "b.mp3", "c.mp3", "d.mp3"]
+    plan = paired(["a.mp3", "d.mp3", "b.mp3", "c.mp3"], ["P1", "P2", "P3", "P4"], synced, synced)
+    assert sent_changes(monkeypatch, plan)[1:] == ["+P2", "+3:3", "-2:3"]
+
+
+def test_songs_removed_from_the_middle_are_deleted_bottom_up(monkeypatch):
+    synced = ["a.mp3", "b.mp3", "c.mp3", "d.mp3"]
+    plan = paired(["b.mp3"], ["P1", "P2", "P3", "P4"], synced, synced)
+    assert sent_changes(monkeypatch, plan)[1:] == ["-3:4", "-1:1"]
+
+
+def test_a_new_playlist_adds_every_song_from_the_library(monkeypatch):
+    [plan] = plan_sync([], [local_state(["c.mp3", "a.mp3"])], {}, FILE_OF, set(FILE_OF.values()))
+    assert sent_changes(monkeypatch, plan) == ["", "+P3", "+P1"]
+
+
+def apply_changes(track_ids: list[str], changes: list[str]) -> list[str]:
+    result = list(track_ids)
+    for change in changes:
+        first, _, last = change[1:].partition(":")
+        if change[0] == "-":
+            del result[int(first) - 1 : int(last)]
+        elif last:
+            result += track_ids[int(first) - 1 : int(last)]
+        else:
+            result.append(first)
+    return result
+
+
+def test_ranges_give_the_same_order_as_one_edit_at_a_time():
+    rng = random.Random(7)
+    file_of = {f"P{number}": f"{number}.mp3" for number in range(12)}
+    pid_of = {filename: track_id for track_id, filename in file_of.items()}
+    for _ in range(3000):
+        track_ids = rng.choices([*file_of, "X1", "X2"], k=rng.randint(0, 14))
+        target = [file_of[track_id] for track_id in track_ids if track_id in file_of]
+        for _ in range(rng.randint(0, 3)):
+            block = [target.pop(rng.randrange(len(target))) for _ in range(min(len(target), rng.randint(0, 2)))]
+            place = rng.randint(0, len(target))
+            target[place:place] = block + rng.choices(list(pid_of), k=rng.randint(0, 2))
+        removals, added = _edit(track_ids, file_of, target)
+        additions = [pid_of[filename] for filename in added]
+
+        one_at_a_time = list(track_ids)
+        for index, track_id in removals:
+            assert one_at_a_time.pop(index - 1) == track_id
+        one_at_a_time += additions
+
+        result = apply_changes(track_ids, _to_changes(track_ids, removals, additions))
+        assert result == one_at_a_time
+        assert [file_of[track_id] for track_id in result if track_id in file_of] == target
 
 
 def test_songs_only_in_apple_music_are_never_removed():
@@ -189,12 +252,54 @@ def test_an_interrupted_apple_write_is_retried_instead_of_pulled():
     assert (plan.apple_remove, plan.apple_add) == ([(1, "P1")], ["c.mp3", "b.mp3", "a.mp3"])
 
 
+def test_an_interrupted_first_link_never_copies_songs_into_myp3d(monkeypatch, seeded_library, make_playlist):
+    playlist_id = make_playlist("mix", ["b.mp3", "a.mp3"])
+
+    def stop(name, *args, timeout=0):
+        raise AppError(504, "Music took too long to respond")
+
+    def plan_with(track_ids):
+        links = apple_music.playlists._read_links()
+        [plan] = plan_sync([apple_playlist(track_ids)], [playlist_service.get_state(playlist_id)], links, FILE_OF, set(FILE_OF.values()))
+        return plan
+
+    monkeypatch.setattr(apple_music.player, "run", stop)
+    with pytest.raises(AppError):
+        apple_music.playlists._apply(plan_with(["P1", "P2"]), {"a.mp3": "P1", "b.mp3": "P2"})
+
+    retry = plan_with(["P1", "P2", "P1"])
+    assert (retry.action, retry.local, retry.apple) == ("push", ["b.mp3", "a.mp3"], ["b.mp3", "a.mp3"])
+
+
 def test_exports_add_top_down_and_imports_keep_the_shown_order():
     [export] = plan_sync([], [local_state(["c.mp3", "b.mp3", "a.mp3"])], {}, FILE_OF, set(FILE_OF.values()))
     assert (export.action, export.apple, export.apple_add) == ("export", ["c.mp3", "b.mp3", "a.mp3"], ["c.mp3", "b.mp3", "a.mp3"])
 
     [imported] = plan_sync([apple_playlist(["P3", "P2", "P1"])], [], {}, FILE_OF, set(FILE_OF.values()))
     assert (imported.action, imported.local) == ("import", ["c.mp3", "b.mp3", "a.mp3"])
+
+
+def test_an_empty_apple_playlist_is_read_next_to_the_others(monkeypatch):
+    records = [["APL", "empty", ""], ["APL2", "mix", "", "P1", "P2"]]
+    monkeypatch.setattr(apple_music.player, "run", lambda *args, **kwargs: RECORD_SEP.join(FIELD_SEP.join(record) for record in records))
+    assert [(playlist.name, playlist.track_ids) for playlist in apple_music.playlists._read_playlists()] == [("empty", []), ("mix", ["P1", "P2"])]
+
+
+def test_an_empty_apple_playlist_syncs_like_any_other():
+    songs = ["b.mp3", "a.mp3"]
+    assert paired([], [], [], []).action == "in_sync"
+
+    filled = paired(songs, [], [], [])
+    assert (filled.action, filled.apple_remove, filled.apple_add) == ("push", [], songs)
+
+    emptied = paired(songs, [], songs, songs)
+    assert (emptied.action, emptied.local, emptied.write_apple) == ("pull", [], False)
+
+    [linked] = plan_sync([apple_playlist([])], [local_state(songs)], {}, FILE_OF, set(FILE_OF.values()))
+    assert (linked.action, linked.local, linked.apple_add) == ("link", songs, songs)
+
+    [imported] = plan_sync([apple_playlist([])], [], {}, FILE_OF, set(FILE_OF.values()))
+    assert (imported.action, imported.local) == ("import", [])
 
 
 def test_a_first_link_puts_apple_only_songs_on_top():
