@@ -12,6 +12,7 @@ from services.errors import AppError
 from services.itunes import player as itunes_player
 from services.itunes import worker
 from services.itunes.sync import player, playlists, songs
+from services.music_sync.player import FIELD_SEP
 from services.music_sync.playlists import Snapshot
 from tests.conftest import wait_for
 from tests.fake_itunes import FakeITunes
@@ -167,6 +168,44 @@ def test_playlist_edits_go_both_ways(itunes, root, mix):
     sync_playlists(root)
     assert playlist_service.get_state(mix).filenames == ["b.mp3", "a.mp3", "c.mp3"]
     assert actions(root) == {"mix": "in_sync"}
+
+
+def test_songs_slotted_in_between_keep_their_order(library, itunes, root, mix):
+    for name, freq in (("d", 300), ("e", 500), ("f", 700)):
+        library.add(f"{name}.mp3", name.upper(), "Artist", "Album", seconds=2, freq=freq)
+    sync_songs(root)
+    playlist_service.update(mix, None, ["d.mp3", "a.mp3", "e.mp3", "b.mp3", "c.mp3", "f.mp3"], None)
+    sync_playlists(root)
+    assert itunes.playlist("mix").names() == ["D", "A", "E", "B", "C", "F"]
+    assert (len(itunes.tracks), actions(root)) == (6, {"mix": "in_sync"})
+
+    playlist_service.update(mix, None, ["d.mp3", "f.mp3", "a.mp3", "b.mp3", "c.mp3"], None)
+    sync_playlists(root)
+    assert itunes.playlist("mix").names() == ["D", "F", "A", "B", "C"]
+    assert (len(itunes.tracks), actions(root)) == (6, {"mix": "in_sync"})
+
+
+def test_empty_playlists_sync_both_ways(itunes, root, mix):
+    itunes.CreatePlaylist("blank")
+    assert actions(root) == {"mix": "in_sync", "blank": "import"}
+    sync_playlists(root)
+    [blank] = [state for state in playlist_service.list_states() if state.name == "blank"]
+    assert blank.filenames == []
+
+    playlist_service.update(blank.id, None, ["c.mp3", "a.mp3"], None)
+    playlist_service.update(mix, None, [], None)
+    sync_playlists(root)
+    assert (itunes.playlist("blank").names(), itunes.playlist("mix").names()) == (["C", "A"], [])
+    assert (len(itunes.tracks), actions(root)) == (3, {"mix": "in_sync", "blank": "in_sync"})
+
+
+def test_a_playlist_edited_in_itunes_meanwhile_is_left_alone(itunes, root, mix):
+    playlist = itunes.playlist("mix")
+    playlist_id, _, _, *track_ids = worker.export_playlists(itunes).split(FIELD_SEP)
+    playlist.show("C", "B", "A")
+    with pytest.raises(worker.WorkerError, match="changed in iTunes"):
+        worker.write_playlist(itunes, playlist_id, "renamed", "", "", FIELD_SEP.join(track_ids), "-1:3")
+    assert (playlist.Name, playlist.names()) == ("mix", ["C", "B", "A"])
 
 
 def test_playlists_made_in_itunes_come_in_and_deletions_carry_over(three_songs, itunes, root):
