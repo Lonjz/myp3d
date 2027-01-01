@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
@@ -7,6 +8,9 @@ from models.library import BulkFailure, MP3Info
 MusicSyncStatus = Literal["syncing", "done", "failed"]
 MusicChange = Literal["title", "artist", "album", "art", "audio", "favorite", "unfavorite", "favorite_music", "unfavorite_music"]
 MusicPlaylistAction = Literal["import", "export", "pull", "push", "link", "delete_local", "delete_music", "in_sync"]
+MusicLogKind = Literal["device", "songs", "playlists"]
+MusicLogStatus = Literal["done", "failed", "stopped"]
+MusicLogAction = Literal["added", "updated", "deleted", "failed", "no_art"]
 
 
 class MusicStatus(BaseModel):
@@ -50,6 +54,26 @@ class MusicDiff(BaseModel):
     only_in_library: list[MP3Info]
 
 
+class MusicLogItem(BaseModel):
+    name: str
+    artist: Optional[str] = None
+    action: MusicLogAction
+    changes: list[MusicChange] = Field(default_factory=list)
+    detail: Optional[str] = None
+
+
+class MusicLogEntry(BaseModel):
+    id: str
+    kind: MusicLogKind
+    device: Optional[str] = None
+    started_at: datetime
+    status: MusicLogStatus
+    error: Optional[str] = None
+    mac_count: Optional[int] = None
+    device_count: Optional[int] = None
+    items: list[MusicLogItem] = Field(default_factory=list)
+
+
 class MusicSyncInfo(BaseModel):
     status: MusicSyncStatus
     total: int = 0
@@ -58,6 +82,8 @@ class MusicSyncInfo(BaseModel):
     failed: list[BulkFailure] = Field(default_factory=list)
     without_art: list[BulkFailure] = Field(default_factory=list)
     error: Optional[str] = None
+    started_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), exclude=True)
+    log: list[MusicLogItem] = Field(default_factory=list, exclude=True)
 
 
 class MusicPlaylistEntry(BaseModel):
@@ -87,3 +113,5 @@ class MusicPlaylistSyncInfo(BaseModel):
     failed: list[BulkFailure] = Field(default_factory=list)
     without_art: list[BulkFailure] = Field(default_factory=list)
     error: Optional[str] = None
+    started_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), exclude=True)
+    log: list[MusicLogItem] = Field(default_factory=list, exclude=True)

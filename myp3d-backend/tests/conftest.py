@@ -48,6 +48,7 @@ from services import (  # noqa: E402
     favorite_service,
     health_service,
     mp3_service,
+    music_log_service,
     music_playlist_service,
     music_service,
     playlist_service,
@@ -106,6 +107,7 @@ def _reset_state() -> None:
     date_service.init()
     music_playlist_service.init()
     music_service.init()
+    music_log_service.init()
     audio_fingerprint.init()
     mp3_service.invalidate_library_cache()
     mp3_service._file_infos.clear()

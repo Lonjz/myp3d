@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Optional
 
 from models.library import BulkFailure
-from models.music import MusicPlaylistAction, MusicPlaylistDiff, MusicPlaylistEntry, MusicPlaylistSyncInfo
+from models.music import MusicLogAction, MusicLogItem, MusicPlaylistAction, MusicPlaylistDiff, MusicPlaylistEntry, MusicPlaylistSyncInfo
 from services import favorite_playlist, playlist_service
 from services.db import connect as _connect
 from services.db import now as _now
@@ -40,6 +40,15 @@ CREATE TABLE IF NOT EXISTS apple_playlist_links (
 
 MUSIC_KEY_PREFIX = "music:"
 PLAYLIST_TIMEOUT_S = 300.0
+LOG_ACTIONS: dict[str, tuple[MusicLogAction, str]] = {
+    "import": ("added", "Added to myp3d"),
+    "export": ("added", "Added to Apple Music"),
+    "pull": ("updated", "Updated in myp3d"),
+    "push": ("updated", "Updated in Apple Music"),
+    "link": ("updated", "Linked and combined"),
+    "delete_local": ("deleted", "Deleted in myp3d"),
+    "delete_music": ("deleted", "Deleted in Apple Music"),
+}
 
 
 @dataclass
@@ -84,7 +93,7 @@ class Plan:
 
 
 _slot: JobSlot[MusicPlaylistSyncInfo] = JobSlot(
-    "A playlist sync with Apple Music is already running", "The playlist sync with Apple Music is still running"
+    "playlists", "A playlist sync with Apple Music is already running", "The playlist sync with Apple Music is still running"
 )
 
 
@@ -528,7 +537,9 @@ def _run_sync(job: MusicPlaylistSyncInfo, root: Path) -> None:
             with _slot.lock:
                 job.failed.append(BulkFailure(filename=plan.name, detail=detail))
             continue
+        action, detail = LOG_ACTIONS[plan.action]
         with _slot.lock:
+            job.log.append(MusicLogItem(name=plan.name, action=action, detail=detail))
             if outcome == "created":
                 job.created += 1
             elif outcome == "deleted":

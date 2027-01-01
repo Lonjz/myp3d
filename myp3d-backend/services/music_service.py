@@ -9,11 +9,11 @@ from collections import Counter
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Generic, Iterator, Optional, TypeVar
+from typing import Callable, Generic, Iterable, Iterator, Optional, TypeVar
 
 from models.library import BulkFailure, BulkResult, MP3Info
-from models.music import MusicAlbumIssue, MusicChange, MusicDiff, MusicPair, MusicPlaylistSyncInfo, MusicSyncInfo, MusicSyncStatus, MusicTrack
-from services import favorite_playlist, favorite_service
+from models.music import MusicAlbumIssue, MusicChange, MusicDiff, MusicLogAction, MusicLogItem, MusicLogKind, MusicPair, MusicPlaylistSyncInfo, MusicSyncInfo, MusicSyncStatus, MusicTrack
+from services import favorite_playlist, favorite_service, music_log_service
 from services.audio_fingerprint import audio_fingerprint, cover_hash, covers_match
 from services.config import BASE_DIR, OUTPUT_DIR
 from services.cover_service import get_album_cover, make_square_cover
@@ -65,9 +65,10 @@ class _Match:
 
 
 class JobSlot(Generic[JobT]):
-    def __init__(self, already_running: str, still_running: str) -> None:
+    def __init__(self, kind: MusicLogKind, already_running: str, still_running: str) -> None:
         self.lock = threading.Lock()
         self.job: Optional[JobT] = None
+        self._kind = kind
         self._already_running = already_running
         self._still_running = still_running
 
@@ -75,6 +76,7 @@ class JobSlot(Generic[JobT]):
         return self.job is not None and self.job.status == "syncing"
 
     def finish(self, job: JobT, status: MusicSyncStatus, error: Optional[str] = None) -> None:
+        music_log_service.record_job(self._kind, job, status, error)
         with self.lock:
             job.status = status
             job.error = error
@@ -107,7 +109,7 @@ class JobSlot(Generic[JobT]):
             self.job = None
 
 
-_slot: JobSlot[MusicSyncInfo] = JobSlot("A sync with Apple Music is already running", "The sync with Apple Music is still running")
+_slot: JobSlot[MusicSyncInfo] = JobSlot("songs", "A sync with Apple Music is already running", "The sync with Apple Music is still running")
 
 
 @contextmanager
@@ -601,6 +603,10 @@ def _update_one(source: Path, pair: _Pair) -> Optional[str]:
         return parse_art_state(result) if art_path else "Couldn't read the cover art in myp3d"
 
 
+def _log_item(track: MP3Info, action: MusicLogAction, changes: Iterable[MusicChange] = ()) -> MusicLogItem:
+    return MusicLogItem(name=track.title or track.filename, artist=track.artist, action=action, changes=list(changes))
+
+
 def _record_failure(job: MusicSyncInfo, filename: str, exc: Exception) -> None:
     detail = exc.detail if isinstance(exc, AppError) else str(exc) or "Couldn't sync the song"
     with _slot.lock:
@@ -651,7 +657,11 @@ def _run_sync(job: MusicSyncInfo, root: Path) -> None:
 
     with _slot.lock:
         job.total = len(starring) + len(updates) + len(adds)
-        job.updated = sum(1 for pair in starring if pair.track.filename not in problems)
+        for pair in starring:
+            if pair.track.filename in problems:
+                continue
+            job.updated += 1
+            job.log.append(_log_item(pair.track, "updated", pair.changes))
 
     for pair in updates:
         source = OUTPUT_DIR / pair.track.filename
@@ -667,6 +677,8 @@ def _run_sync(job: MusicSyncInfo, root: Path) -> None:
             continue
         with _slot.lock:
             job.updated += 1
+            unpushed = FAVORITE_PUSHES if pair.track.filename in problems else ()
+            job.log.append(_log_item(pair.track, "updated", (change for change in pair.changes if change not in unpushed)))
             if art_problem:
                 job.without_art.append(BulkFailure(filename=source.name, detail=art_problem))
 
@@ -680,6 +692,7 @@ def _run_sync(job: MusicSyncInfo, root: Path) -> None:
             continue
         with _slot.lock:
             job.added += 1
+            job.log.append(_log_item(track, "added"))
             if art_problem:
                 job.without_art.append(BulkFailure(filename=source.name, detail=art_problem))
 

@@ -8,12 +8,13 @@ from models.music import (
     MusicAlbumIssue,
     MusicDiff,
     MusicFolderRequest,
+    MusicLogEntry,
     MusicPlaylistDiff,
     MusicPlaylistSyncInfo,
     MusicStatus,
     MusicSyncInfo,
 )
-from services import music_playlist_service, music_service
+from services import music_log_service, music_playlist_service, music_service
 from services.errors import AppError
 
 router = APIRouter(prefix="/music", tags=["Music"])
@@ -99,3 +100,13 @@ def fix_music_albums(payload: MusicAlbumFixRequest):
     if _is_syncing(music_service.get_sync()) or _is_syncing(music_playlist_service.get_sync()):
         raise HTTPException(status_code=409, detail="Wait for the sync to finish")
     return music_service.clear_album_artists(payload.keys)
+
+
+@router.get("/log", response_model=list[MusicLogEntry])
+def get_music_log():
+    return music_log_service.list_entries()
+
+
+@router.post("/log/collect", response_model=list[MusicLogEntry])
+def collect_music_log():
+    return music_log_service.collect()
