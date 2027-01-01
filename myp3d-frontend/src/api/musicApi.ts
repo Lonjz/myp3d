@@ -94,6 +94,28 @@ export interface MusicPlaylistSync {
   error: string | null;
 }
 
+export type MusicLogAction = 'added' | 'updated' | 'deleted' | 'failed' | 'no_art';
+
+export interface MusicLogItem {
+  name: string;
+  artist: string | null;
+  action: MusicLogAction;
+  changes: MusicChange[];
+  detail: string | null;
+}
+
+export interface MusicLogEntry {
+  id: string;
+  kind: 'device' | 'songs' | 'playlists';
+  device: string | null;
+  started_at: string;
+  status: 'done' | 'failed' | 'stopped';
+  error: string | null;
+  mac_count: number | null;
+  device_count: number | null;
+  items: MusicLogItem[];
+}
+
 export const musicApi = {
   status(detect: boolean): Promise<MusicStatus> {
     return apiFetch(`/music/status?detect=${detect}`, undefined, 'Failed to check Apple Music');
@@ -141,5 +163,13 @@ export const musicApi = {
 
   fixAlbums(keys: string[]): Promise<BulkResult> {
     return apiFetch('/music/albums/fix', jsonInit('POST', { keys }), 'Failed to clear the album artists');
+  },
+
+  log(): Promise<MusicLogEntry[]> {
+    return apiFetch('/music/log', undefined, 'Failed to load the sync log');
+  },
+
+  collectLog(): Promise<MusicLogEntry[]> {
+    return apiFetch('/music/log/collect', jsonInit('POST', {}), 'Failed to read the macOS logs');
   },
 };

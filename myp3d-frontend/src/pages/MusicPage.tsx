@@ -1,36 +1,34 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import {
-  AudioWaveform,
   Check,
   CircleAlert,
   DiscAlbum,
   Eraser,
   Folder,
-  Image as ImageIcon,
   ImageOff,
   ListMusic,
-  MicVocal,
   Music,
   PencilLine,
   Plus,
   RefreshCw,
   ScanSearch,
-  Star,
-  StarOff,
+  ScrollText,
   Trash2,
 } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
 import { mp3Api } from '../api/mp3Api';
 import type { BulkResult, MP3Info } from '../api/mp3Api';
 import type { MusicChange, MusicPair, MusicTrack } from '../api/musicApi';
 import { BulkFixTools, ChangeBadge, Cover, DiffColumn, TrackText } from '../components/diff/DiffColumns';
 import { AlbumColumns } from '../components/music/AlbumColumns';
+import { CHANGE_ICONS } from '../components/music/changeIcons';
 import { MusicJobPanel } from '../components/music/MusicJobPanel';
 import { PlaylistColumns } from '../components/music/PlaylistColumns';
+import { SyncLog } from '../components/music/SyncLog';
 import { useAlbumHealth } from '../components/music/useAlbumHealth';
 import { useMusicSync } from '../components/music/useMusicSync';
 import { usePlaylistMusicSync } from '../components/music/usePlaylistMusicSync';
+import { useSyncLog } from '../components/music/useSyncLog';
 import { Chip } from '../components/ui/Chip';
 import { EmptyState, LoadFailed } from '../components/ui/EmptyState';
 import { CountButton, IconButton } from '../components/ui/IconButton';
@@ -39,19 +37,7 @@ import { AppleMusicIcon } from '../components/ui/BrandIcons';
 import { countOf, cx, formatTrackSubtitle } from '../utils/formatters';
 import { SegmentedControl } from '../components/ui/SegmentedControl';
 
-type MusicStep = 'songs' | 'playlists' | 'albums';
-
-const CHANGE_ICONS: Record<MusicChange, LucideIcon> = {
-  title: Music,
-  artist: MicVocal,
-  album: DiscAlbum,
-  art: ImageIcon,
-  audio: AudioWaveform,
-  favorite: Star,
-  unfavorite: StarOff,
-  favorite_music: Star,
-  unfavorite_music: StarOff,
-};
+type MusicStep = 'songs' | 'playlists' | 'albums' | 'logs';
 
 const hasChanges = (pair: MusicPair) => pair.changes.length > 0;
 
@@ -136,6 +122,7 @@ export function MusicPage() {
   const [step, setStep] = useState<MusicStep>('songs');
   const playlists = usePlaylistMusicSync(folder, available === true && step === 'playlists');
   const albums = useAlbumHealth(available === true && step === 'albums');
+  const log = useSyncLog(available === true, step === 'logs');
 
   if (available === null) {
     return (
@@ -175,6 +162,10 @@ export function MusicPage() {
       if (albums.albums) void albums.scan();
       return;
     }
+    if (next === 'logs') {
+      void log.refresh(true);
+      return;
+    }
     const target = next === 'songs' ? songs : playlists;
     if (target.diff && !target.job) void target.scan();
   };
@@ -185,6 +176,12 @@ export function MusicPage() {
   };
 
   const renderBody = () => {
+    if (step === 'logs') {
+      if (log.entries) return <SyncLog entries={log.entries} />;
+      if (log.loadFailed) return <LoadFailed label="Couldn't load the sync log" onRetry={() => void log.refresh(true)} />;
+      return <EmptyState icon={ScrollText} loading />;
+    }
+
     if (step === 'albums') {
       if (!albums.albums) return <EmptyState icon={DiscAlbum} loading={albums.scanning} />;
       return <AlbumColumns albums={albums.albums} selection={albums.selection} busy={albums.busy || albums.scanning} />;
@@ -316,6 +313,17 @@ export function MusicPage() {
     />
   );
 
+  const logTools = (
+    <IconButton
+      icon={RefreshCw}
+      label="Check for new syncs"
+      className="sync-toolbar__push"
+      onClick={() => void log.refresh(true)}
+      busy={log.refreshing}
+      disabled={log.refreshing}
+    />
+  );
+
   return (
     <div className="page page--fill sync-page music-page">
       <div className="sync-toolbar glass">
@@ -325,12 +333,13 @@ export function MusicPage() {
             { value: 'songs', label: 'Songs', icon: Music },
             { value: 'playlists', label: songsPending ? 'Playlists (songs still to sync)' : 'Playlists', icon: ListMusic, dot: songsPending },
             { value: 'albums', label: 'Album artists', icon: DiscAlbum },
+            { value: 'logs', label: 'Logs', icon: ScrollText },
           ]}
           value={step}
           onChange={switchStep}
           disabled={anySyncing}
         />
-        {step === 'albums' ? albumTools : syncTools}
+        {step === 'logs' ? logTools : step === 'albums' ? albumTools : syncTools}
       </div>
 
       {renderBody()}

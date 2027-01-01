@@ -17,6 +17,10 @@ export function formatDateTime(value: string | null | undefined): string {
   return parsed.toLocaleString();
 }
 
+export function formatDayTime(value: string): string {
+  return new Date(value).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
 export function formatDate(value: string | null | undefined): string {
   if (!value) return '-';
   const parsed = new Date(value);

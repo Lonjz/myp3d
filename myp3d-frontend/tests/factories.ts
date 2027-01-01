@@ -1,4 +1,5 @@
 import type { MP3Info, YouTubeSearchResult } from '../src/api/mp3Api';
+import type { MusicLogEntry, MusicLogItem } from '../src/api/musicApi';
 import type { PlaylistInfo } from '../src/api/playlistApi';
 import type { QueueItem } from '../src/api/queueApi';
 
@@ -99,4 +100,24 @@ export function makeQueueItem(overrides: Partial<QueueItem> = {}): QueueItem {
     finished_at: null,
     ...overrides,
   };
+}
+
+export function makeSyncLogEntry(overrides: Partial<MusicLogEntry> = {}): MusicLogEntry {
+  const id = next();
+  return {
+    id: `sync-${id}`,
+    kind: 'device',
+    device: 'iPhone',
+    started_at: stamp(id),
+    status: 'done',
+    error: null,
+    mac_count: 10,
+    device_count: 10,
+    items: [],
+    ...overrides,
+  };
+}
+
+export function makeSyncLogItem(overrides: Partial<MusicLogItem> = {}): MusicLogItem {
+  return { name: `Song ${next()}`, artist: null, action: 'added', changes: [], detail: null, ...overrides };
 }

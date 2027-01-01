@@ -5,6 +5,7 @@ import { API_BASE } from '../src/api/mp3Api';
 import type { AlbumInfo, LibraryStats, MP3Info, TagSuggestion, YouTubeArtist, YouTubePlaylist, YouTubeSearchResult } from '../src/api/mp3Api';
 import type { PlaylistDetail, PlaylistInfo } from '../src/api/playlistApi';
 import type { QueueItem } from '../src/api/queueApi';
+import type { MusicLogEntry } from '../src/api/musicApi';
 import type { ArtistTrack, NamingTrack, SilentTrack } from '../src/api/healthApi';
 import { albumKeyOf, makePlaylist, makeQueueItem, stamp } from './factories';
 import type { PlaylistRecord } from './factories';
@@ -39,6 +40,9 @@ interface Store {
   silent: SilentTrack[];
   naming: NamingTrack[];
   artists: ArtistTrack[];
+  macOS: boolean;
+  syncLog: MusicLogEntry[];
+  newSyncs: MusicLogEntry[];
 }
 
 const emptyStore = (): Store => ({
@@ -55,6 +59,9 @@ const emptyStore = (): Store => ({
   silent: [],
   naming: [],
   artists: [],
+  macOS: false,
+  syncLog: [],
+  newSyncs: [],
 });
 
 let store = emptyStore();
@@ -439,7 +446,14 @@ const handlers = [
   route('get', '/sync/peers', () => []),
   route('get', '/sync/session', () => null),
 
-  route('get', '/music/status', () => ({ available: false, detected_folder: null })),
+  route('get', '/music/status', () => ({ available: store.macOS, detected_folder: null })),
+  route('get', '/music/sync', () => null),
+  route('get', '/music/log', () => store.syncLog),
+  route('post', '/music/log/collect', () => {
+    store.syncLog = [...store.newSyncs, ...store.syncLog];
+    store.newSyncs = [];
+    return store.syncLog;
+  }),
 
   route('get', '/system/info', () => ({ version: '1.0.0', device_name: 'This PC' })),
 
